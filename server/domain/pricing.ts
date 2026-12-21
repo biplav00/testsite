@@ -1,19 +1,11 @@
 // Pure pricing rules: no database, no HTTP, no flags. Every amount is in whole cents.
 
+import { HttpError } from '../errors.ts';
+
 export type Currency = 'USD' | 'EUR';
 export type Region = 'mainland' | 'islands' | 'international';
 export type Discount = { code: string; percent: number; minSpendCents: number; maxDiscountCents: number | null };
 export type PricedLine = { priceCents: number; qty: number };
-
-export class RuleError extends Error {
-  statusCode: number;
-  code: string;
-  constructor(code: string, message: string, statusCode = 400) {
-    super(message);
-    this.code = code;
-    this.statusCode = statusCode;
-  }
-}
 
 /** Fixed rates, as a percentage of the dollar price, so results never change between runs. */
 export const RATE_PERCENT: Record<Currency, number> = { USD: 100, EUR: 90 };
@@ -30,7 +22,7 @@ export function discountFor(lines: PricedLine[], discount: Discount, currency: C
   const subtotal = lines.reduce((sum, l) => sum + l.priceCents * l.qty, 0);
   const minimum = convert(discount.minSpendCents, currency);
   if (subtotal < minimum) {
-    throw new RuleError('discount_min_spend', `${discount.code} needs a subtotal of at least ${(minimum / 100).toFixed(2)} ${currency}.`);
+    throw new HttpError(400, 'discount_min_spend', `${discount.code} needs a subtotal of at least ${(minimum / 100).toFixed(2)} ${currency}.`);
   }
   const amount = roundPerUnit
     ? lines.reduce((sum, l) => sum + Math.floor((l.priceCents * discount.percent) / 100) * l.qty, 0)

@@ -5,7 +5,8 @@ import { checkPassword, hashPassword, randomToken, signJwt } from '../crypto.ts'
 import { query, tx } from '../db.ts';
 import { matchTotp, toBase32 } from '../domain/totp.ts';
 import { isOn } from '../flags.ts';
-import { Empty, Err, guarded, HttpError, requireUser, USER_COLUMNS, UserOut } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Empty, Err, guarded, requireUser, USER_COLUMNS, UserOut } from '../http.ts';
 import { APP_URL, sendMail } from '../mail.ts';
 
 const Email = Type.String({ pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$', maxLength: 200 });
