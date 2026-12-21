@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, type Page, type Product, type Review } from '../api.ts';
 import { Field, Form, Breadcrumbs, Loading, Pager, ProductGrid, ProductImage, Rating, useTitle } from '../components/ui.tsx';
+import { offlineOn, queueChange } from '../offline.ts';
 import { useApp, useLoad, useText } from '../state.tsx';
 
 const SORTS: [string, string][] = [['featured', 'Featured'], ['name', 'Name'], ['price_asc', 'Price, low to high'], ['price_desc', 'Price, high to low'], ['newest', 'Newest']];
@@ -69,7 +70,11 @@ export function ProductPage() {
           {product.stock > 0 && <Form action="Add to cart" submit={async (v) => {
             setAdded(false);
             if (!user) return navigate(`/login?next=/products/${id}`);
-            await api(`/cart/items/${id}`, 'PUT', { qty: Number(v.qty) });
+            const qty = Number(v.qty);
+            await api(`/cart/items/${id}`, 'PUT', { qty }).catch((e) => {
+              if (e.code !== 'network' || !offlineOn()) throw e;
+              queueChange({ productId: product.id, name: product.name, priceCents: product.priceCents, qty });
+            });
             await refreshCart();
             setAdded(true);
           }}>

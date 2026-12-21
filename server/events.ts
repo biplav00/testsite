@@ -1,16 +1,18 @@
 import { EventEmitter } from 'node:events';
 import { hmac } from './crypto.ts';
-import { sleep } from './http.ts';
+import { sleep, type User } from './http.ts';
 
 export type StatusEvent = { type: 'order.status'; orderId: number; userId: number; status: string };
-export const events = new EventEmitter<{ status: [StatusEvent] }>();
+type LiveEvent = StatusEvent | { type: 'chat.message'; message: object };
+/** Each event comes with a test for who may receive it. */
+export const events = new EventEmitter<{ live: [event: LiveEvent, mayReceive: (user: User) => boolean] }>();
 events.setMaxListeners(0);
 
 const WEBHOOK_URL = process.env.WEBHOOK_URL || 'http://127.0.0.1:8080/api/webhooks/receiver';
 export const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'webhook-secret';
 
 export function publishStatus(event: StatusEvent) {
-  events.emit('status', event);
+  events.emit('live', event, (user) => user.id === event.userId);
   void sendWebhook(event);
 }
 

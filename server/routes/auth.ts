@@ -8,12 +8,15 @@ import { isOn } from '../flags.ts';
 import { HttpError } from '../errors.ts';
 import { Empty, Err, guarded, requireUser, USER_COLUMNS, UserOut } from '../http.ts';
 import { APP_URL, sendMail } from '../mail.ts';
+import { nowMs } from '../clock.ts';
+import { permissionsOf } from '../domain/permissions.ts';
+import { startSession } from '../services/sessions.ts';
 
 const Email = Type.String({ pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$', maxLength: 200 });
 const Password = Type.String({ minLength: 8, maxLength: 200 });
 const Name = Type.String({ minLength: 1, maxLength: 100 });
 const Credentials = Type.Object({ email: Email, password: Type.String({ maxLength: 200 }), code: Type.Optional(Type.String({ maxLength: 10, description: 'Two-factor code, if the account uses one' })) });
-const Me = Type.Object({ user: UserOut, csrfToken: Type.Union([Type.String(), Type.Null()]) });
+const Me = Type.Object({ user: UserOut, permissions: Type.Array(Type.String()), csrfToken: Type.Union([Type.String(), Type.Null()]) });
 
 const LIMIT = Number(process.env.LOGIN_RATE_LIMIT) || 5;
 const failures = new Map<string, { count: number; until: number }>();
@@ -72,7 +75,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
       const { rows } = await c.query(`INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3)
         ON CONFLICT DO NOTHING RETURNING ${USER_COLUMNS}`, [email, name, hash]);
       if (!rows[0]) throw new HttpError(409, 'email_taken', 'An account with this email already exists.');
-      await c.query(`INSERT INTO email_tokens VALUES ($1, $2, 'confirm', now() + interval '1 day')`, [token, rows[0].id]);
+      await c.query(`INSERT INTO email_tokens VALUES ($1, $2, 'confirm', app_now() + interval '1 day')`, [token, rows[0].id]);
       return rows[0];
     });
     sendMail(email, 'Confirm your email address', `Hello ${name},\n\nConfirm your email address:\n${APP_URL}/confirm?token=${token}\n`);
@@ -82,7 +85,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
   app.post('/confirm', { schema: {
     tags, summary: 'Confirm an email address', body: Type.Object({ token: Type.String() }), response: { 204: Empty, '4xx': Err },
   } }, async (req, reply) => {
-    const rows = await query(`WITH t AS (DELETE FROM email_tokens WHERE token = $1 AND kind = 'confirm' AND expires_at > now() RETURNING user_id)
+    const rows = await query(`WITH t AS (DELETE FROM email_tokens WHERE token = $1 AND kind = 'confirm' AND expires_at > app_now() RETURNING user_id)
       UPDATE users SET confirmed = true FROM t WHERE id = t.user_id RETURNING id`, [req.body.token]);
     if (!rows.length) throw new HttpError(400, 'invalid_link', 'This link has expired or was already used.');
     return reply.code(204).send(null);
@@ -92,11 +95,8 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     tags, summary: 'Log in with a session cookie', body: Credentials, response: { 200: Me, '4xx': Err },
   } }, async (req, reply) => {
     const user = await login(req.body);
-    const [id, csrf] = [randomToken(), randomToken()];
-    await query('DELETE FROM sessions WHERE expires_at < now()');
-    await query(`INSERT INTO sessions VALUES ($1, $2, $3, now() + interval '7 days')`, [id, user.id, csrf]);
-    reply.setCookie('sid', id, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 7 * 86400 });
-    return { user, csrfToken: csrf };
+    const csrf = await startSession(reply, user.id);
+    return { user, permissions: permissionsOf(user.role), csrfToken: csrf };
   });
 
   app.post('/token', { schema: {
@@ -104,7 +104,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     response: { 200: Type.Object({ token: Type.String(), expiresIn: Type.Integer() }), '4xx': Err },
   } }, async (req) => {
     const user = await login(req.body, isOn('two_factor_bypass'));
-    return { token: signJwt({ sub: user.id, v: user.token_version, exp: Math.floor(Date.now() / 1000) + 3600 }), expiresIn: 3600 };
+    return { token: signJwt({ sub: user.id, v: user.token_version, exp: Math.floor(nowMs() / 1000) + 3600 }), expiresIn: 3600 };
   });
 
   app.post('/logout', { schema: { tags, summary: 'End the session', response: { 204: Empty, '4xx': Err } } }, async (req, reply) => {
@@ -114,7 +114,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
 
   app.get('/me', { ...guarded(requireUser), schema: {
     tags, summary: 'The logged-in user and their CSRF token', response: { 200: Me, '4xx': Err },
-  } }, async (req) => ({ user: req.user!, csrfToken: req.session?.csrf ?? null }));
+  } }, async (req) => ({ user: req.user!, permissions: permissionsOf(req.user!.role), csrfToken: req.session?.csrf ?? null }));
 
   app.patch('/me', { ...guarded(requireUser), schema: {
     tags, summary: 'Update your profile', body: Type.Object({ name: Name }), response: { 200: UserOut, '4xx': Err },
@@ -153,7 +153,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
   } }, async (req, reply) => {
     const token = isOn('weak_reset') ? String(randomInt(10_000)).padStart(4, '0') : randomToken();
     // Only the short tokens of the flag can clash; the newer one wins.
-    const [user] = await query(`INSERT INTO email_tokens SELECT $1, id, 'reset', now() + interval '1 hour' FROM users
+    const [user] = await query(`INSERT INTO email_tokens SELECT $1, id, 'reset', app_now() + interval '1 hour' FROM users
       WHERE email = $2 ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at RETURNING user_id`, [token, req.body.email.toLowerCase()]);
     if (user) sendMail(req.body.email.toLowerCase(), 'Reset your password', `Choose a new password:\n${APP_URL}/reset?token=${token}\n\nThe link lasts one hour.\n`);
     return reply.code(202).send(null);
@@ -165,7 +165,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
   } }, async (req, reply) => {
     const hash = await hashPassword(req.body.password);
     await tx(async (c) => {
-      const { rows } = await c.query(`DELETE FROM email_tokens WHERE token = $1 AND kind = 'reset' AND expires_at > now() RETURNING user_id`, [req.body.token]);
+      const { rows } = await c.query(`DELETE FROM email_tokens WHERE token = $1 AND kind = 'reset' AND expires_at > app_now() RETURNING user_id`, [req.body.token]);
       if (!rows[0]) throw new HttpError(400, 'invalid_link', 'This link has expired or was already used.');
       const id = rows[0].user_id;
       await c.query('UPDATE users SET password_hash = $2, confirmed = true, token_version = token_version + 1 WHERE id = $1', [id, hash]);

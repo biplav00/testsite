@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { api, type Cart, type FullOrder, type Order, type Page } from '../api.ts';
+import { api, type ApiError, type Cart, type FullOrder, type Order, type Page } from '../api.ts';
 import { Breadcrumbs, Field, Form, Loading, Pager, useTitle } from '../components/ui.tsx';
+import { useLive } from '../live.ts';
+import { offlineOn, pendingChanges, queueChange, withPending } from '../offline.ts';
 import { useApp, useLoad, useText } from '../state.tsx';
 
 type Priced = Pick<Cart, 'currency' | 'subtotalCents' | 'discountCents' | 'deliveryCents' | 'totalCents'>;
@@ -23,8 +25,11 @@ export function CartPage() {
   useTitle('Cart');
   const { refreshCart, currency } = useApp();
   const { t, money, errorText } = useText();
-  const { data: cart, error, reload } = useLoad(() => api<Cart>(`/cart?currency=${currency}`), [currency]);
+  const { data: saved, error, reload } = useLoad(() => api<Cart>(`/cart?currency=${currency}`), [currency]);
+  useEffect(() => { addEventListener('cart-synced', reload); return () => removeEventListener('cart-synced', reload); }, [currency]);
   const [problem, setProblem] = useState<Error | null>(null);
+  const cart = saved && withPending(saved);
+  const waiting = pendingChanges().length;
   if (error || !cart) return <><h1>{t('Cart')}</h1><Loading error={error} retry={reload} /></>;
   if (!cart.items.length) return <><h1>{t('Cart')}</h1><p>{t('Your cart is empty.')}</p><Link to="/shop">{t('Go to the shop')}</Link></>;
 
@@ -32,13 +37,18 @@ export function CartPage() {
     setProblem(null);
     try {
       await (qty === null ? api(`/cart/items/${id}`, 'DELETE') : api(`/cart/items/${id}`, 'PUT', { qty }));
-    } catch (e) { setProblem(e as Error); }
+    } catch (e) {
+      const item = cart!.items.find((i) => i.productId === id)!;
+      if ((e as ApiError).code === 'network' && offlineOn()) queueChange({ productId: id, name: item.name, priceCents: item.priceCents, qty });
+      else setProblem(e as Error);
+    }
     reload();
     void refreshCart();
   }
   return (
     <>
       <h1>{t('Cart')}</h1>
+      {waiting > 0 && <p role="status" data-testid="offline-waiting">{t('Offline changes waiting to be saved: {n}', { n: waiting })}</p>}
       {problem && <p role="alert" className="error">{errorText(problem)}</p>}
       <div className="scroll"><table>
         <thead><tr>{['Product', 'Price', 'Quantity', 'Total', 'Remove'].map((h) => <th scope="col" key={h}>{t(h)}</th>)}</tr></thead>
@@ -62,6 +72,8 @@ export function CartPage() {
 
 const STEPS = ['Address', 'Payment', 'Review'];
 const REGIONS: [string, string][] = [['mainland', 'Mainland'], ['islands', 'Islands'], ['international', 'International']];
+const splitCodes = (text: string) => text.split(',').map((c) => c.trim()).filter(Boolean);
+
 /** One page per step, at /checkout/address, /checkout/payment and /checkout/review. */
 export function Checkout() {
   const { user, isOn, refreshCart, currency } = useApp();
@@ -74,7 +86,7 @@ export function Checkout() {
   const [payment, setPayment] = useState<Record<string, string>>({});
   const [discountCode, setDiscountCode] = useState('');
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const priced = (code: string) => `/cart?currency=${currency}&region=${address.region}${code && `&discountCode=${encodeURIComponent(code)}`}`;
+  const priced = (code: string) => `/cart?currency=${currency}&region=${address.region}${splitCodes(code).map((c) => `&discountCode=${encodeURIComponent(c)}`).join('')}`;
   const { data: cart, error, setData, reload } = useLoad(() => api<Cart>(priced(discountCode)), [currency, address.region]);
   const heading = useRef<HTMLHeadingElement>(null);
   useTitle(STEPS[step] ?? 'Checkout');
@@ -89,6 +101,7 @@ export function Checkout() {
     <>
       <Breadcrumbs trail={[['Cart', '/cart']]} here="Checkout" />
       <h1>{t('Checkout')}</h1>
+      <Hold />
       <ol className="steps">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined}>{t(s)}</li>)}</ol>
       <h2 ref={heading} tabIndex={-1}>{t(STEPS[step])}</h2>
       {step === 0 && <Form key="address" action="Continue to payment" submit={async (v) => { setAddress(v); setStep(1); }}>
@@ -110,11 +123,11 @@ export function Checkout() {
         <Form action="Apply code" submit={async (v) => {
           setData(await api<Cart>(priced(v.code)));
           setDiscountCode(v.code);
-        }}><Field label="Discount code" name="code" defaultValue={discountCode} /></Form>
+        }}><Field label="Discount codes" name="code" defaultValue={discountCode} hint="Separate several codes with commas." /></Form>
         <Totals cart={cart} />
         <Form action="Place order" allowRepeat={isOn('duplicate_order')} submit={async () => {
           try {
-            const order = await api<FullOrder>('/orders', 'POST', { address, payment, currency, ...(discountCode ? { discountCode } : {}) }, { 'idempotency-key': key });
+            const order = await api<FullOrder>('/orders', 'POST', { address, payment, currency, discountCode: splitCodes(discountCode) }, { 'idempotency-key': key });
             void refreshCart();
             navigate(`/orders/${order.id}`, { state: { placed: true } });
           } catch (e) {
@@ -129,6 +142,25 @@ export function Checkout() {
   );
 }
 
+/** Holds the cart's stock while the shopper checks out, and counts down. */
+function Hold() {
+  const { t, errorText } = useText();
+  const { data, error, reload } = useLoad(() => api<{ secondsLeft: number }>('/checkout/hold', 'POST'), []);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!data) return;
+    const end = Date.now() + data.secondsLeft * 1000;
+    const tick = () => setLeft(Math.max(0, Math.round((end - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [data]);
+  if (error) return <p role="alert" className="error">{errorText(error)}</p>;
+  if (!data) return null;
+  if (!left) return <p role="status" data-testid="hold">{t('Your items are no longer held.')} <button onClick={reload}>{t('Hold them again')}</button></p>;
+  return <p data-testid="hold">{t('Your items are held for {time}.', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</p>;
+}
+
 export function OrderTable({ orders, action }: { orders: Order[]; action?: (o: Order) => React.ReactNode }) {
   const { t, money, day } = useText();
   return (
@@ -136,7 +168,7 @@ export function OrderTable({ orders, action }: { orders: Order[]; action?: (o: O
       <thead><tr>{['Order', 'Date', 'Status', 'Total'].map((h) => <th scope="col" key={h}>{t(h)}</th>)}{action && <th scope="col">Change status</th>}</tr></thead>
       <tbody>{orders.map((o) => (
         <tr key={o.id} data-testid="order-row">
-          <td><Link to={`/orders/${o.id}`}>{t('Order {id}', { id: o.id })}</Link></td><td>{day(o.createdAt)}</td><td>{t(o.status)}</td><td className="num">{money(o.totalCents, o.currency)}</td>
+          <td><Link to={`/orders/${o.id}`}>{t('Order {id}', { id: o.id })}</Link></td><td>{day(o.createdAt)}</td><td>{t(o.status === 'payment_failed' ? 'payment failed' : o.status)}</td><td className="num">{money(o.totalCents, o.currency)}</td>
           {action && <td>{action(o)}</td>}
         </tr>
       ))}</tbody>
@@ -164,30 +196,50 @@ export function OrderPage() {
   const { t, money, day } = useText();
   useTitle(t('Order {id}', { id: id! }));
   const { data: order, error, setData, reload } = useLoad(() => api<FullOrder>(`/orders/${id}`), [id]);
-  const [live, setLive] = useState(false);
-
-  useEffect(() => {
-    const socket = new WebSocket(`${location.origin.replace('http', 'ws')}/api/ws`);
-    socket.onmessage = (e) => {
-      const event = JSON.parse(e.data);
-      if (event.type === 'connected') setLive(true);
-      if (event.type === 'order.status' && event.orderId === Number(id)) setData((o) => o && { ...o, status: event.status });
-    };
-    socket.onclose = () => setLive(false);
-    return () => socket.close();
-  }, [id]);
+  const live = useLive((e) => { if (e.type === 'order.status' && e.orderId === Number(id)) setData((o) => o && { ...o, status: e.status }); });
 
   if (error || !order) return <Loading error={error} retry={reload} />;
   return (
     <>
       <Breadcrumbs trail={[['Orders', '/orders']]} here={t('Order {id}', { id: order.id })} />
       <h1>{t('Order {id}', { id: order.id })}</h1>
-      <p>{t('Placed {date}. Status:', { date: day(order.createdAt) })} <strong role="status" data-testid="order-status">{t(order.status)}</strong></p>
+      <p>{t('Placed {date}. Status:', { date: day(order.createdAt) })} <strong role="status" data-testid="order-status">{t(order.status === 'payment_failed' ? 'payment failed' : order.status)}</strong></p>
       <p className="muted" data-testid="live">{t(live ? 'This page updates when the status changes.' : 'Live updates are off. Reload to see changes.')}</p>
       <ul>{order.items.map((i, n) => <li key={n}>{i.qty} × {i.productId ? <Link to={`/products/${i.productId}`}>{i.name}</Link> : i.name}, {money(i.priceCents * i.qty, order.currency)}</li>)}</ul>
       <Totals cart={order} />
+      {order.status === 'pending' && <p>{t('Your bank has not answered yet. This can take a minute.')}</p>}
+      {order.status === 'payment_failed' && <p>{t('Your payment did not go through. The items are back in your cart.')}</p>}
+      {order.refundedCents > 0 && <p>{t('Paid back: {amount}', { amount: money(order.refundedCents, order.currency) })}</p>}
+      <Returns order={order} reload={reload} />
       <h2>{t('Delivery address')}</h2>
       <address>{order.address.name}<br />{order.address.line1}<br />{order.address.city}<br />{order.address.postcode}</address>
     </>
+  );
+}
+
+function Returns({ order, reload }: { order: FullOrder; reload: () => void }) {
+  const { user } = useApp();
+  const { t, money, day } = useText();
+  const returned = (itemId: number) => order.returns.filter((r) => r.status !== 'rejected').flatMap((r) => r.items).filter((i) => i.orderItemId === itemId).reduce((n, i) => n + i.qty, 0);
+  const left = order.items.map((i) => ({ ...i, left: i.qty - returned(i.id) })).filter((i) => i.left > 0);
+  const canAsk = order.status === 'delivered' && order.userId === user!.id && left.length > 0;
+  if (!canAsk && !order.returns.length) return null;
+  return (
+    <section aria-labelledby="returns">
+      <h2 id="returns">{t('Returns')}</h2>
+      <ul>{order.returns.map((r) => (
+        <li key={r.id} data-testid="return">{day(r.createdAt)}: {t(r.status)}{r.refundCents !== null && `, ${money(r.refundCents, order.currency)}`}</li>
+      ))}</ul>
+      {canAsk && <Form action="Ask to return" submit={async (v, form) => {
+        const items = left.map((i) => ({ orderItemId: i.id, qty: Number(v[`item-${i.id}`]) })).filter((i) => i.qty > 0);
+        if (!items.length) throw new Error(t('Choose at least one item to return.'));
+        await api(`/orders/${order.id}/returns`, 'POST', { items, reason: v.reason });
+        form.reset();
+        reload();
+      }}>
+        {left.map((i) => <Field key={i.id} label={i.name} name={`item-${i.id}`} options={Array.from({ length: i.left + 1 }, (_, n) => String(n))} />)}
+        <Field label="Reason" name="reason" required maxLength={500} />
+      </Form>}
+    </section>
   );
 }

@@ -1,0 +1,9 @@
+{
+  "name": "Fernhill Hardware",
+  "short_name": "Fernhill",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d5746",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

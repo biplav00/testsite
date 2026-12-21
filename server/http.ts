@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Type, { type TSchema } from 'typebox';
 import { HttpError } from './errors.ts';
-import type { FlagKey } from './flags.ts';
+import { can, ROLES, type Permission, type Role as RoleName } from './domain/permissions.ts';
+import { isOn, type FlagKey } from './flags.ts';
 
 type Guard = (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
-export type User = { id: number; email: string; name: string; role: 'customer' | 'admin'; twoFactor: boolean };
+export type User = { id: number; email: string; name: string; role: RoleName; twoFactor: boolean };
 export const USER_COLUMNS = 'id, email, name, role, totp_enabled AS "twoFactor"';
 
 declare module 'fastify' {
@@ -23,10 +24,16 @@ export async function requireUser(req: FastifyRequest, _reply: FastifyReply) {
   if (!req.user) throw new HttpError(401, 'unauthenticated', 'Log in to do this.');
 }
 
-export async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
-  await requireUser(req, reply);
-  if (req.user!.role !== 'admin') throw new HttpError(403, 'forbidden', 'Only an admin can do this.');
+export function requirePermission(user: User, permission: Permission) {
+  if (can(user.role, permission) || (user.role !== 'customer' && isOn('staff_permissions_off'))) return;
+  throw new HttpError(403, 'forbidden', 'Your role does not allow this.');
 }
+
+/** Route options for staff routes: login plus one permission. */
+export const allow = (permission: Permission) => guarded(async (req, reply) => {
+  await requireUser(req, reply);
+  requirePermission(req.user!, permission);
+});
 
 /** Marks a route as needing login, both for the server and in the OpenAPI spec. */
 export const guarded = (check: Guard) => ({ preValidation: check, config: { login: true } });
@@ -60,9 +67,9 @@ export const Paging = {
 export const Page = <T extends TSchema>(item: T) =>
   Type.Object({ items: Type.Array(item), total: Type.Integer(), page: Type.Integer(), pageSize: Type.Integer() });
 export const Empty = Type.Null({ description: 'Done' });
-export const Role = Type.Enum(['customer', 'admin']);
+export const Role = Type.Enum([...ROLES]);
 export const UserOut = Type.Object({ id: Type.Integer(), email: Type.String(), name: Type.String(), role: Role, twoFactor: Type.Boolean() });
-export const Status = Type.Enum(['paid', 'shipped', 'delivered', 'cancelled']);
+export const Status = Type.Enum(['pending', 'paid', 'payment_failed', 'shipped', 'delivered', 'cancelled']);
 
 export const Currency = Type.Enum(['USD', 'EUR'], { default: 'USD' });
 export const Region = Type.Enum(['mainland', 'islands', 'international'], { default: 'mainland' });
@@ -78,7 +85,7 @@ export const Review = Type.Object({
 });
 const orderFields = {
   id: Type.Integer(), userId: Type.Integer(), status: Status, currency: Currency,
-  subtotalCents: Type.Integer(), discountCents: Type.Integer(), deliveryCents: Type.Integer(),
+  subtotalCents: Type.Integer(), discountCents: Type.Integer(), deliveryCents: Type.Integer(), refundedCents: Type.Integer(),
   totalCents: Type.Integer(), discountCode: Type.Union([Type.String(), Type.Null()]), createdAt: time,
 };
 export const OrderSummary = Type.Object(orderFields);
@@ -86,12 +93,17 @@ export const Address = Type.Object({
   name: Type.String({ minLength: 1, maxLength: 100 }), line1: Type.String({ minLength: 1, maxLength: 200 }),
   city: Type.String({ minLength: 1, maxLength: 100 }), postcode: Type.String({ minLength: 3, maxLength: 12 }), region: Region,
 });
+export const ReturnStatus = Type.Enum(['requested', 'approved', 'rejected']);
 export const Order = Type.Object({
   ...orderFields,
   address: Address,
   items: Type.Array(Type.Object({
-    productId: Type.Union([Type.Integer(), Type.Null()]), name: Type.String(), priceCents: Type.Integer(), qty: Type.Integer(),
+    id: Type.Integer(), productId: Type.Union([Type.Integer(), Type.Null()]), name: Type.String(), priceCents: Type.Integer(), qty: Type.Integer(),
+  })),
+  returns: Type.Array(Type.Object({
+    id: Type.Integer(), status: ReturnStatus, reason: Type.String(), refundCents: Type.Union([Type.Integer(), Type.Null()]), createdAt: time,
+    items: Type.Array(Type.Object({ orderItemId: Type.Integer(), qty: Type.Integer() })),
   })),
 });
-export const ORDER_COLUMNS = `id, user_id AS "userId", status, currency, delivery_cents AS "deliveryCents", subtotal_cents AS "subtotalCents", discount_cents AS "discountCents",
+export const ORDER_COLUMNS = `id, user_id AS "userId", status, currency, delivery_cents AS "deliveryCents", refunded_cents AS "refundedCents", subtotal_cents AS "subtotalCents", discount_cents AS "discountCents",
   total_cents AS "totalCents", discount_code AS "discountCode", created_at AS "createdAt"`;

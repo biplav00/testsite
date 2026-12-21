@@ -16,10 +16,16 @@ import { Err, sleep } from './http.ts';
 import { addMetrics } from './metrics.ts';
 import admin from './routes/admin.ts';
 import auth from './routes/auth.ts';
+import graphql from './routes/graphql.ts';
 import lab from './routes/lab.ts';
+import oauth from './routes/oauth.ts';
 import orders from './routes/orders.ts';
 import products from './routes/products.ts';
 import realtime from './routes/realtime.ts';
+import support from './routes/support.ts';
+import v2 from './routes/v2.ts';
+import { loadClock } from './clock.ts';
+import { settlePending } from './services/orders.ts';
 import { reset } from './seed.ts';
 
 const allowedHosts = (process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1,app,host.docker.internal').split(',');
@@ -98,7 +104,7 @@ app.addHook('onRequest', async (req, reply) => {
     req.user = user;
   } else if (req.cookies.sid) {
     const [row] = await query(`SELECT u.id, u.email, u.name, u.role, u.totp_enabled AS "twoFactor", s.csrf FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.id = $1 AND s.expires_at > now()`, [req.cookies.sid]);
+      WHERE s.id = $1 AND s.expires_at > app_now()`, [req.cookies.sid]);
     if (row) {
       const { csrf, ...user } = row;
       req.user = user;
@@ -129,10 +135,14 @@ app.setErrorHandler((err: FastifyError, req, reply) => {
 await app.register(async (api) => {
   api.addHook('onRoute', (route) => { route.schema = { ...route.schema, response: { ...route.schema?.response as object, '5xx': Err } }; });
   await api.register(auth, { prefix: '/auth' });
+  await api.register(oauth, { prefix: '/auth/oauth' });
   await api.register(products);
   await api.register(orders);
   await api.register(admin, { prefix: '/admin' });
   await api.register(realtime);
+  await api.register(support, { prefix: '/support' });
+  await api.register(graphql);
+  await api.register(v2, { prefix: '/v2' });
   await api.register(lab, { prefix: '/lab' });
 }, { prefix: '/api' });
 
@@ -159,14 +169,18 @@ if (current ? current.hash !== schemaHash : old) {
 }
 await query(schema);
 if (!current) await query('INSERT INTO schema_version VALUES ($1)', [schemaHash]);
+await loadClock();
 await setFlags({ missing_index: false });
 if (!(await query('SELECT 1 FROM users LIMIT 1')).length) await reset();
 await query(`UPDATE reports SET status = 'failed' WHERE status IN ('queued', 'running')`);
 
 await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8080) });
 
+const settling = setInterval(() => settlePending().catch((err) => console.error('checking pending payments failed:', err.message)), 15_000);
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, async () => {
+    clearInterval(settling);
     await app.close();
     await pool.end();
     process.exit(0);

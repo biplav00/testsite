@@ -42,6 +42,18 @@ const DE: Record<string, string> = {
   'Off. Turn it on to ask for a code from an authenticator app at login.': 'Inaktiv. Aktivieren Sie sie, um bei der Anmeldung einen Code aus einer Authenticator-App abzufragen.',
   'Set up': 'Einrichten', 'Turn on': 'Aktivieren', 'Turn off': 'Deaktivieren', 'Add this key to your authenticator app, then enter the code it shows:': 'Fügen Sie diesen Schlüssel Ihrer Authenticator-App hinzu und geben Sie den angezeigten Code ein:',
 
+  Support: 'Kundendienst', 'Write to us here. Answers appear on this page.': 'Schreiben Sie uns hier. Antworten erscheinen auf dieser Seite.', Messages: 'Nachrichten', Message: 'Nachricht', Send: 'Senden',
+  'No messages yet.': 'Noch keine Nachrichten.', 'Reconnecting…': 'Verbindung wird wiederhergestellt…', 'Continue with Pretend ID': 'Weiter mit Pretend ID',
+  'The sign-in did not start in this browser. Try again.': 'Die Anmeldung wurde nicht in diesem Browser gestartet. Versuchen Sie es erneut.', 'Sign-in was cancelled.': 'Die Anmeldung wurde abgebrochen.',
+  'The sign-in service gave no valid answer. Try again.': 'Der Anmeldedienst hat keine gültige Antwort gegeben. Versuchen Sie es erneut.', "Your email address is not verified there, so we can't use it.": 'Ihre E-Mail-Adresse ist dort nicht bestätigt, daher können wir sie nicht verwenden.',
+  'This account uses two-factor login. Log in with your password.': 'Dieses Konto nutzt die Zwei-Faktor-Anmeldung. Melden Sie sich mit Ihrem Passwort an.',
+  'Discount codes': 'Rabattcodes', 'Separate several codes with commas.': 'Mehrere Codes mit Kommas trennen.', 'Your items are held for {time}.': 'Ihre Artikel sind noch {time} für Sie reserviert.',
+  'Your items are no longer held.': 'Ihre Artikel sind nicht mehr reserviert.', 'Hold them again': 'Erneut reservieren', pending: 'ausstehend', 'payment failed': 'Zahlung fehlgeschlagen',
+  'Your bank has not answered yet. This can take a minute.': 'Ihre Bank hat noch nicht geantwortet. Das kann eine Minute dauern.', 'Your payment did not go through. The items are back in your cart.': 'Ihre Zahlung ist fehlgeschlagen. Die Artikel liegen wieder im Warenkorb.',
+  'Paid back: {amount}': 'Erstattet: {amount}', Returns: 'Rücksendungen', 'Ask to return': 'Rücksendung anfragen', Reason: 'Grund', 'Choose at least one item to return.': 'Wählen Sie mindestens einen Artikel aus.',
+  requested: 'angefragt', approved: 'genehmigt', rejected: 'abgelehnt', 'Work offline': 'Offline nutzen', 'Your offline cart changes are saved.': 'Ihre Offline-Änderungen am Warenkorb sind gespeichert.',
+  'Offline changes waiting to be saved: {n}': 'Offline-Änderungen, die noch gespeichert werden: {n}',
+
   'How do I pay?': 'Wie bezahle ich?', 'By card at checkout. Payment is fake, and the checkout page lists the card numbers to use.': 'Mit Karte an der Kasse. Die Zahlung ist simuliert, und die Kasse nennt die passenden Kartennummern.',
   'What does delivery cost?': 'Was kostet die Lieferung?', 'It depends on where you live and what you spend. The cost is shown before you pay.': 'Das hängt von Wohnort und Bestellwert ab. Die Kosten sehen Sie vor dem Bezahlen.',
   'Where is my order?': 'Wo ist meine Bestellung?', 'Open Orders and choose the order. Its page updates by itself when the status changes.': 'Öffnen Sie Bestellungen und wählen Sie die Bestellung. Die Seite aktualisiert sich von selbst.',
@@ -56,6 +68,8 @@ const DE_ERRORS: Record<string, string> = {
   email_not_confirmed: 'Bestätigen Sie zuerst Ihre E-Mail-Adresse. Wir haben Ihnen einen Link gesendet.', email_taken: 'Mit dieser E-Mail-Adresse gibt es bereits ein Konto.',
   too_many_attempts: 'Zu viele Versuche. Warten Sie eine Minute.', two_factor_required: 'Geben Sie den sechsstelligen Code aus Ihrer Authenticator-App ein.', invalid_code: 'Der Code ist falsch oder wurde schon benutzt.',
   invalid_link: 'Dieser Link ist abgelaufen oder wurde schon benutzt.', out_of_stock: 'Davon ist nicht genug auf Lager.', empty_cart: 'Ihr Warenkorb ist leer.', card_declined: 'Ihre Karte wurde abgelehnt.',
+  discount_not_combinable: 'Einer dieser Codes lässt sich nicht kombinieren.', discount_first_order: 'Dieser Code gilt nur für die erste Bestellung.', too_many_codes: 'Zu viele Rabattcodes.', insufficient_funds: 'Ihre Karte ist nicht ausreichend gedeckt.',
+  return_closed: 'Die Rückgabefrist ist abgelaufen.', not_delivered: 'Rücksendungen sind erst nach der Zustellung möglich.', too_many_returned: 'So viele können Sie nicht zurücksenden.',
   invalid_discount: 'Dieser Rabattcode ist ungültig.', discount_min_spend: 'Für diesen Rabattcode ist Ihr Bestellwert zu niedrig.', not_found: 'Das gibt es nicht.', csrf: 'Ihre Sitzung ist veraltet. Laden Sie die Seite neu.',
 };
 

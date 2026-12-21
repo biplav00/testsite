@@ -113,6 +113,6 @@ export function NeedLogin({ admin, children }: { admin?: boolean; children: Reac
   const { t } = useText();
   if (!ready) return <Loading error={null} />;
   if (!user) return <><h1>{t('Log in first')}</h1><p>{t('You need an account to see this page.')}</p><Link className="button primary" to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>{t('Log in')}</Link></>;
-  if (admin && user.role !== 'admin') return <><h1>Admins only</h1><p>Your account can't open this page.</p></>;
+  if (admin && user.role === 'customer') return <><h1>Staff only</h1><p>Your account can't open this page.</p></>;
   return children;
 }

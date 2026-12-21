@@ -48,7 +48,7 @@ export async function reset() {
   await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(1)');
     await c.query(`TRUNCATE users, email_tokens, sessions, products, product_images, reviews, cart_items, discounts,
-      orders, order_items, reports, webhook_deliveries RESTART IDENTITY CASCADE`);
+      orders, order_items, returns, return_items, chat_messages, stock_holds, reports, webhook_deliveries RESTART IDENTITY CASCADE`);
     await c.query(`INSERT INTO users (email, name, role, password_hash, confirmed, created_at)
       SELECT email, name, role, $1, true, '2026-01-01T08:00:00Z' FROM (
         SELECT * FROM (VALUES (1, 'admin@shop.test', 'Avery Admin', 'admin'), (2, 'alice@shop.test', 'Alice Archer', 'customer'),
@@ -57,13 +57,23 @@ export async function reset() {
       ) u ORDER BY n`, [hash]);
     await c.query(`INSERT INTO users (email, name, password_hash, confirmed, totp_secret, totp_enabled, created_at)
       VALUES ('secure@shop.test', 'Sam Secure', $1, true, $2, true, '2026-01-01T08:00:00Z')`, [hash, SEED_TOTP_SECRET]);
+    await c.query(`INSERT INTO users (email, name, role, password_hash, confirmed, created_at) VALUES
+      ('support@shop.test', 'Sasha Support', 'support', $1, true, '2026-01-01T08:00:00Z'),
+      ('warehouse@shop.test', 'Wren Warehouse', 'warehouse', $1, true, '2026-01-01T08:00:00Z')`, [hash]);
     await c.query(`INSERT INTO products (sku, name, description, category, price_cents, stock, created_at)
       SELECT r.sku, r.name, r.description, r.category, r.price_cents, r.stock, r.created_at
       FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY e (j, n),
         jsonb_to_record(e.j) r (sku text, name text, description text, category text, price_cents int, stock int, created_at timestamptz)
       ORDER BY e.n`, [JSON.stringify(products())]);
-    await c.query(`INSERT INTO discounts (code, percent, min_spend_cents, max_discount_cents, active)
-      VALUES ('SAVE10', 10, 0, NULL, true), ('SAVE15', 15, 5000, 3000, true), ('EXPIRED', 50, 0, NULL, false)`);
+    await c.query(`INSERT INTO discounts (code, kind, value, category, min_spend_cents, max_discount_cents, combinable, first_order_only, valid_from, valid_until) VALUES
+      ('SAVE10', 'percent', 10, NULL, 0, NULL, false, false, NULL, NULL),
+      ('SAVE15', 'percent', 15, NULL, 5000, 3000, false, false, NULL, NULL),
+      ('WELCOME', 'percent', 10, NULL, 0, NULL, false, true, NULL, NULL),
+      ('GARDEN20', 'percent', 20, 'Garden', 0, NULL, true, false, NULL, NULL),
+      ('TAKE5', 'fixed', 500, NULL, 3000, NULL, true, false, NULL, NULL),
+      ('FREESHIP', 'delivery', 0, NULL, 0, NULL, true, false, NULL, NULL),
+      ('EXPIRED', 'percent', 50, NULL, 0, NULL, false, false, NULL, '2026-02-01T00:00:00Z'),
+      ('SUMMER30', 'percent', 30, NULL, 0, NULL, false, false, '2030-06-01T00:00:00Z', '2030-09-01T00:00:00Z')`);
     // Enough rows that a missing index is clearly slower.
     await c.query(`INSERT INTO reviews (product_id, user_id, rating, body, created_at)
       SELECT 1 + (i::bigint * 7919) % 1002, 2 + i % 52, 1 + (ARRAY[4, 3, 4, 2, 4, 3, 1, 4, 3, 0])[1 + (i / 7) % 10],
@@ -77,10 +87,11 @@ export async function reset() {
           (ARRAY['paid', 'shipped', 'delivered'])[1 + i % 3] AS status, p.id AS product_id, p.name, p.price_cents
         FROM generate_series(1, 205) i JOIN products p ON p.id = 3 + (i * 37) % 1000
       ), o AS (
-        INSERT INTO orders (user_id, status, subtotal_cents, discount_cents, delivery_cents, total_cents, address, created_at)
+        INSERT INTO orders (user_id, status, subtotal_cents, discount_cents, delivery_cents, total_cents, address, created_at, delivered_at)
         SELECT user_id, status, qty * price_cents, 0, 0, qty * price_cents,
           '{"name": "Sample Customer", "line1": "1 Test Street", "city": "Sampleton", "postcode": "TE5 7ST", "region": "mainland"}',
-          timestamptz '2026-06-01T10:00:00Z' + i * interval '1 hour'
+          timestamptz '2026-06-01T10:00:00Z' + i * interval '1 hour',
+          CASE WHEN status = 'delivered' THEN timestamptz '2026-06-04T10:00:00Z' + i * interval '1 hour' END
         FROM src ORDER BY i
       ) INSERT INTO order_items (order_id, product_id, name, price_cents, qty) SELECT i, product_id, name, price_cents, qty FROM src ORDER BY i`);
   });

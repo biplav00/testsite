@@ -1,6 +1,8 @@
 # Ports bind to 127.0.0.1 because the app can be made vulnerable on purpose. Keep it that way.
 services:
   app:
+    # Set TESTSITE_VERSION and add --no-build to run a published release instead of this code.
+    image: &image ghcr.io/biplav00/testsite:${TESTSITE_VERSION:-dev}
     build: .
     init: true
     restart: unless-stopped
@@ -13,6 +15,9 @@ services:
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-webhook-secret}
       JWT_SECRET: ${JWT_SECRET:-}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,app,host.docker.internal}
+      PAYMENT_URL: http://fakes:9090
+      OAUTH_URL: http://fakes:9090
+      OAUTH_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-http://localhost:9090}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
     # Fixed limits keep load results comparable between runs.
     cpus: 1
@@ -21,12 +26,32 @@ services:
     depends_on:
       db: { condition: service_healthy }
       mail: { condition: service_started }
+      fakes: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 30s
+
+  # Pretend outside services: a payment provider and a sign-in provider.
+  fakes:
+    image: *image
+    build: .
+    command: node fakes/index.ts
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    environment:
+      SHOP_URL: http://app:8080
+      OAUTH_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-http://localhost:9090}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,app,host.docker.internal}
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
 
   db:
     image: postgres:18.7-alpine
