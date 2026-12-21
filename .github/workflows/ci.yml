@@ -42,6 +42,7 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/health
           curl -fsS "http://localhost:8080/api/products?pageSize=1" | grep -q '"total":1002'
+          curl -fsS http://localhost:9090/health
           curl -fsS http://localhost:8080/ | grep -q 'id="root"'
       - if: failure()
         run: docker compose logs
