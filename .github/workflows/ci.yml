@@ -1,5 +1,6 @@
 name: CI
 
+# release-please pull requests only bump the version, and their code was already checked, so both jobs skip them.
 on:
   pull_request:
     branches: [main]
@@ -15,6 +16,7 @@ permissions:
 jobs:
   code:
     name: Types, unit tests and audit
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -30,6 +32,7 @@ jobs:
 
   start:
     name: Starts from a clean checkout
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
