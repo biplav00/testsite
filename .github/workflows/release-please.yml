@@ -1,0 +1,23 @@
+name: Release
+
+# Keeps a release PR on main that bumps package.json and CHANGELOG.md from Conventional Commits.
+# Merging it tags vX.Y.Z and creates the GitHub release.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    name: Update release PR or tag release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run release-please
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

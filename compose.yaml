@@ -1,0 +1,56 @@
+# Ports bind to 127.0.0.1 because the app can be made vulnerable on purpose. Keep it that way.
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+      SMTP_URL: smtp://mail:1025
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-5}
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://127.0.0.1:8080/api/webhooks/receiver}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-webhook-secret}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,app,host.docker.internal}
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+    # Fixed limits keep load results comparable between runs.
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    depends_on:
+      db: { condition: service_healthy }
+      mail: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  db:
+    image: postgres:18.7-alpine
+    command: postgres -c shared_preload_libraries=pg_stat_statements
+    restart: unless-stopped
+    ports: ["127.0.0.1:5433:5432"]
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes: ["db:/var/lib/postgresql"]
+    cpus: 2
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shop", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  mail:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+    mem_limit: 128m
+
+volumes:
+  db:
