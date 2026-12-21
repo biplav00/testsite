@@ -2,7 +2,8 @@
 import type { PoolClient } from 'pg';
 import { query, tx } from '../db.ts';
 import { canChange, type OrderStatus } from '../domain/order-status.ts';
-import { convert, priceCart, type Currency, type Discount, type Region, RuleError } from '../domain/pricing.ts';
+import { convert, priceCart, type Currency, type Discount, type Region } from '../domain/pricing.ts';
+import { HttpError } from '../errors.ts';
 import { publishStatus } from '../events.ts';
 import { isOn } from '../flags.ts';
 import { ORDER_COLUMNS, sleep } from '../http.ts';
@@ -21,15 +22,15 @@ export async function readCart(userId: number, { currency, region, discountCode 
   if (discountCode) {
     [discount] = await run(`SELECT code, percent, min_spend_cents AS "minSpendCents", max_discount_cents AS "maxDiscountCents"
       FROM discounts WHERE code = $1 AND active`, [discountCode.toUpperCase()]);
-    if (!discount) throw new RuleError('invalid_discount', 'This discount code is not valid.');
+    if (!discount) throw new HttpError(400, 'invalid_discount', 'This discount code is not valid.');
   }
   return { items, currency, ...priceCart(items, { currency, region, discount, roundPerUnit: isOn('discount_rounding') }) };
 }
 
 export async function setCartItem(userId: number, productId: number, qty: number) {
   const [product] = await query('SELECT stock FROM products WHERE id = $1', [productId]);
-  if (!product) throw new RuleError('not_found', 'This product does not exist.', 404);
-  if (product.stock < qty) throw new RuleError('out_of_stock', product.stock ? `Only ${product.stock} left in stock.` : 'This product is out of stock.', 409);
+  if (!product) throw new HttpError(404, 'not_found', 'This product does not exist.');
+  if (product.stock < qty) throw new HttpError(409, 'out_of_stock', product.stock ? `Only ${product.stock} left in stock.` : 'This product is out of stock.');
   await query(`INSERT INTO cart_items VALUES ($1, $2, $3) ON CONFLICT (user_id, product_id) DO UPDATE SET qty = EXCLUDED.qty`, [userId, productId, qty]);
 }
 
@@ -64,10 +65,10 @@ export async function placeOrder(userId: number, input: { address: Address; card
       if (existing) return { id: existing.id as number, created: false };
     }
     const cart = earlyCart ?? await readCart(userId, pricing, run);
-    if (!cart.items.length) throw new RuleError('empty_cart', 'Your cart is empty.', 409);
-    if (cardNumber === '4000000000000002') throw new RuleError('card_declined', 'Your card was declined.', 402);
+    if (!cart.items.length) throw new HttpError(409, 'empty_cart', 'Your cart is empty.');
+    if (cardNumber === '4000000000000002') throw new HttpError(402, 'card_declined', 'Your card was declined.');
     for (const item of cart.items) {
-      if (!await takeStock(run, item)) throw new RuleError('out_of_stock', `There is not enough stock of ${item.name}.`, 409);
+      if (!await takeStock(run, item)) throw new HttpError(409, 'out_of_stock', `There is not enough stock of ${item.name}.`);
     }
     const [order] = await run(`INSERT INTO orders (user_id, currency, subtotal_cents, discount_cents, delivery_cents, total_cents, discount_code, address, idempotency_key)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
@@ -93,8 +94,8 @@ export async function changeStatus(id: number, status: OrderStatus) {
   const order = await tx(async (c) => {
     const run = runner(c);
     const [current] = await run('SELECT status FROM orders WHERE id = $1 FOR UPDATE', [id]);
-    if (!current) throw new RuleError('not_found', 'This order does not exist.', 404);
-    if (!canChange(current.status, status)) throw new RuleError('invalid_status', `An order that is ${current.status} can't become ${status}.`, 409);
+    if (!current) throw new HttpError(404, 'not_found', 'This order does not exist.');
+    if (!canChange(current.status, status)) throw new HttpError(409, 'invalid_status', `An order that is ${current.status} can't become ${status}.`);
     if (status === 'cancelled') {
       // Same lock order as checkout.
       const items = await run('SELECT product_id, qty FROM order_items WHERE order_id = $1 AND product_id IS NOT NULL ORDER BY product_id', [id]);

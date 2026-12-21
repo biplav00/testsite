@@ -1,7 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import { FLAGS, flagsForApp, flagsForRequest, resetLab, setFlags, settings, type FlagKey } from '../flags.ts';
-import { Err, HttpError } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Err, requireSameOrigin } from '../http.ts';
 import { reset } from '../seed.ts';
 
 const Flags = Type.Object({ flags: Type.Array(Type.Object({
@@ -18,12 +19,7 @@ const Settings = Type.Object({ latencyMinMs: ms, latencyMaxMs: ms, errorPercent:
 
 const lab: FastifyPluginAsyncTypebox = async (app) => {
   // No login here, so tests can call it freely. Other websites still must not.
-  app.addHook('onRequest', async (req) => {
-    const { origin } = req.headers;
-    if (origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.host)) {
-      throw new HttpError(403, 'cross_origin', 'The Lab only accepts requests from this site or from outside a browser.');
-    }
-  });
+  app.addHook('onRequest', async (req) => requireSameOrigin(req));
 
   app.get('/flags', { schema: { tags: ['Lab'], summary: 'List all defects', description: 'With an X-Lab-Flags header, shows what that request sees.', response: { 200: Flags } } },
     async () => ({ flags: flagsForRequest() }));

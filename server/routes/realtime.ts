@@ -3,16 +3,16 @@ import Type from 'typebox';
 import { hmac, sameBytes } from '../crypto.ts';
 import { query } from '../db.ts';
 import { events, WEBHOOK_SECRET, type StatusEvent } from '../events.ts';
-import { Empty, Err, HttpError, requireUser } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Empty, Err, requireSameOrigin, requireUser } from '../http.ts';
 
 const realtime: FastifyPluginAsyncTypebox = async (app) => {
   app.get('/ws', {
     websocket: true,
     schema: { hide: true },
     preValidation: async (req, reply) => {
-      const { origin } = req.headers;
       // Browsers send cookies on cross-site WebSockets, so another site could otherwise listen in.
-      if (origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.host)) throw new HttpError(403, 'cross_origin', 'This page may not connect.');
+      requireSameOrigin(req);
       await requireUser(req, reply);
     },
   }, (socket, req) => {

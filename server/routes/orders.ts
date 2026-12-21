@@ -1,8 +1,9 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
-import { query } from '../db.ts';
+import { query, queryPage } from '../db.ts';
 import { isOn } from '../flags.ts';
-import { Address, Currency, Empty, Err, guard, HttpError, Id, Order, ORDER_COLUMNS, OrderSummary, Page, Paging, Region, requireUser } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Address, Currency, Empty, Err, guard, Id, Order, ORDER_COLUMNS, OrderSummary, Page, Paging, Region, requireUser } from '../http.ts';
 import { APP_URL, sendMail } from '../mail.ts';
 import { placeOrder, readCart, readOrder, setCartItem, type Line } from '../services/orders.ts';
 
@@ -66,12 +67,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
   app.get('/orders', { schema: {
     tags, summary: 'Your orders, newest first', querystring: Type.Object(Paging), response: { 200: Page(OrderSummary), '4xx': Err },
   } }, async (req) => {
-    const { page, pageSize } = req.query;
-    const [items, [{ total }]] = await Promise.all([
-      query(`SELECT ${ORDER_COLUMNS} FROM orders WHERE user_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3`, [req.user!.id, pageSize, (page - 1) * pageSize]),
-      query('SELECT count(*)::int AS total FROM orders WHERE user_id = $1', [req.user!.id]),
-    ]);
-    return { items, total, page, pageSize };
+    return queryPage(ORDER_COLUMNS, 'orders WHERE user_id = $1', 'id DESC', [req.user!.id], req.query);
   });
 
   app.get('/orders/:id', { schema: { tags, summary: 'One of your orders', params: Id, response: { 200: Order, '4xx': Err } } }, async (req) => {

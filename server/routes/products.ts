@@ -1,9 +1,10 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
-import { labQuery, query } from '../db.ts';
+import { labQuery, query, queryPage } from '../db.ts';
 import { isOn, leak } from '../flags.ts';
 import { convert, RATE_PERCENT, type Currency as CurrencyCode } from '../domain/pricing.ts';
-import { Currency, Err, guarded, HttpError, Id, Page, Paging, Product, requireUser, Review } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Currency, Err, guarded, Id, Page, Paging, Product, requireUser, Review } from '../http.ts';
 
 export const PRODUCT_COLUMNS = `id, sku, name, description, category, price_cents AS "priceCents", stock, created_at AS "createdAt"`;
 const SORTS = { featured: 'id', name: 'name, id', price_asc: 'price_cents, id', price_desc: 'price_cents DESC, id', newest: 'created_at DESC, id' };
@@ -57,19 +58,14 @@ const products: FastifyPluginAsyncTypebox = async (app) => {
     if (inStock) where.push('stock > 0');
 
     const start = (page - 1) * pageSize - (isOn('broken_pagination') && page > 1 ? 1 : 0);
-    const end = `ORDER BY ${SORTS[sort]} LIMIT ${pageSize} OFFSET ${start}`;
 
     if (q && isOn('sql_injection')) {
-      const rows = await labQuery(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE ${where.join(' AND ')} AND name || ' ' || description ILIKE '%${q}%' ${end}`, params);
+      const rows = await labQuery(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE ${where.join(' AND ')} AND name || ' ' || description ILIKE '%${q}%' ORDER BY ${SORTS[sort]} LIMIT ${pageSize} OFFSET ${start}`, params);
       return { items: await present(rows, currency), total: start + rows.length, page, pageSize };
     }
     if (q) add(`name || ' ' || description ILIKE ?`, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
-    const filter = where.join(' AND ');
-    const [rows, [{ total }]] = await Promise.all([
-      query(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE ${filter} ${end}`, params),
-      query(`SELECT count(*)::int AS total FROM products WHERE ${filter}`, params),
-    ]);
-    return { items: await present(rows, currency), total, page, pageSize };
+    const result = await queryPage(PRODUCT_COLUMNS, `products WHERE ${where.join(' AND ')}`, SORTS[sort], params, req.query, start);
+    return { ...result, items: await present(result.items, currency) };
   });
 
   app.get('/categories', { schema: { tags, summary: 'List categories', response: { 200: Type.Array(Type.String()) } } },
@@ -95,13 +91,8 @@ const products: FastifyPluginAsyncTypebox = async (app) => {
     querystring: Type.Object({ page: Paging.page, pageSize: Type.Integer({ minimum: 1, maximum: 100, default: 10 }) }),
     response: { 200: Page(Review), '4xx': Err },
   } }, async (req) => {
-    const { page, pageSize } = req.query;
-    const [items, [{ total }]] = await Promise.all([
-      query(`SELECT r.id, u.name AS author, r.rating, r.body, r.created_at AS "createdAt" FROM reviews r JOIN users u ON u.id = r.user_id
-        WHERE r.product_id = $1 ORDER BY r.created_at DESC, r.id DESC LIMIT $2 OFFSET $3`, [req.params.id, pageSize, (page - 1) * pageSize]),
-      query('SELECT count(*)::int AS total FROM reviews WHERE product_id = $1', [req.params.id]),
-    ]);
-    return { items, total, page, pageSize };
+    return queryPage(`r.id, u.name AS author, r.rating, r.body, r.created_at AS "createdAt"`, 'reviews r JOIN users u ON u.id = r.user_id WHERE r.product_id = $1',
+      'r.created_at DESC, r.id DESC', [req.params.id], req.query);
   });
 
   app.post('/products/:id/reviews', { ...guarded(requireUser), schema: {

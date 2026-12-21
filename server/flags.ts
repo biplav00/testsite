@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { query } from './db.ts';
-import { HttpError } from './http.ts';
+import { HttpError } from './errors.ts';
 
 type Flag = { group: string; name: string; description: string };
 

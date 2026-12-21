@@ -16,6 +16,15 @@ export async function query<T = any>(sql: string, params?: unknown[]): Promise<T
   return (await pool.query(sql, params)).rows;
 }
 
+/** One page of rows and the total. Everything but params must come from our own code, never from the request. */
+export async function queryPage(columns: string, from: string, orderBy: string, params: unknown[], { page, pageSize }: { page: number; pageSize: number }, offset = (page - 1) * pageSize) {
+  const [items, [{ total }]] = await Promise.all([
+    query(`SELECT ${columns} FROM ${from} ORDER BY ${orderBy} LIMIT ${pageSize} OFFSET ${offset}`, params),
+    query(`SELECT count(*)::int AS total FROM ${from}`, params),
+  ]);
+  return { items, total, page, pageSize };
+}
+
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
   try {

@@ -1,8 +1,9 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
-import { query } from '../db.ts';
+import { query, queryPage } from '../db.ts';
 import { isOn } from '../flags.ts';
-import { Currency, Empty, Err, guard, HttpError, Id, ORDER_COLUMNS, OrderSummary, Page, Paging, Product, requireAdmin, sleep, Status } from '../http.ts';
+import { HttpError } from '../errors.ts';
+import { Currency, Empty, Err, guard, Id, ORDER_COLUMNS, OrderSummary, Page, Paging, Product, requireAdmin, sleep, Status } from '../http.ts';
 import { changeStatus } from '../services/orders.ts';
 import { present, PRODUCT_COLUMNS } from './products.ts';
 
@@ -94,12 +95,7 @@ const admin: FastifyPluginAsyncTypebox = async (app) => {
     tags, summary: 'All orders, newest first', querystring: Type.Object({ status: Type.Optional(Status), ...Paging }),
     response: { 200: Page(OrderSummary), '4xx': Err },
   } }, async (req) => {
-    const { status = null, page, pageSize } = req.query;
-    const [items, [{ total }]] = await Promise.all([
-      query(`SELECT ${ORDER_COLUMNS} FROM orders WHERE $1::text IS NULL OR status = $1 ORDER BY id DESC LIMIT $2 OFFSET $3`, [status, pageSize, (page - 1) * pageSize]),
-      query('SELECT count(*)::int AS total FROM orders WHERE $1::text IS NULL OR status = $1', [status]),
-    ]);
-    return { items, total, page, pageSize };
+    return queryPage(ORDER_COLUMNS, 'orders WHERE $1::text IS NULL OR status = $1', 'id DESC', [req.query.status ?? null], req.query);
   });
 
   app.patch('/orders/:id', { schema: {

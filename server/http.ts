@@ -1,18 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Type, { type TSchema } from 'typebox';
+import { HttpError } from './errors.ts';
 import type { FlagKey } from './flags.ts';
 
 type Guard = (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
-
-export class HttpError extends Error {
-  statusCode: number;
-  code: string;
-  constructor(statusCode: number, code: string, message: string) {
-    super(message);
-    this.statusCode = statusCode;
-    this.code = code;
-  }
-}
 
 export type User = { id: number; email: string; name: string; role: 'customer' | 'admin'; twoFactor: boolean };
 export const USER_COLUMNS = 'id, email, name, role, totp_enabled AS "twoFactor"';
@@ -44,6 +35,14 @@ export const guarded = (check: Guard) => ({ preValidation: check, config: { logi
 export function guard(app: FastifyInstance<any, any, any, any, any>, check: Guard) {
   app.addHook('preValidation', check);
   app.addHook('onRoute', (route: { config?: object }) => { route.config = { ...route.config, login: true }; });
+}
+
+/** Refuses browser requests that come from another website. */
+export function requireSameOrigin(req: FastifyRequest) {
+  const { origin } = req.headers;
+  if (origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.host)) {
+    throw new HttpError(403, 'cross_origin', 'Requests from other websites are not accepted here.');
+  }
 }
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
