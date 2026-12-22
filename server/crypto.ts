@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { nowMs } from './clock.ts';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 export const randomToken = () => randomBytes(24).toString('base64url');
@@ -36,7 +37,7 @@ export function verifyJwt(token: string, allowUnsigned: boolean): (Claims & { si
     const signed = alg === 'HS256' && sameBytes(Buffer.from(signature, 'base64url'), hmac(`${head}.${payload}`, JWT_SECRET));
     if (!signed && !(allowUnsigned && alg === 'none')) return null;
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return Number.isInteger(claims.sub) && claims.exp > Date.now() / 1000 ? { ...claims, signed } : null;
+    return Number.isInteger(claims.sub) && claims.exp > nowMs() / 1000 ? { ...claims, signed } : null;
   } catch {
     return null;
   }

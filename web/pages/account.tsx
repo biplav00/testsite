@@ -7,6 +7,13 @@ import { useApp, useText } from '../state.tsx';
 const Email = () => <Field label="Email" name="email" type="email" autoComplete="email" required />;
 const NewPassword = ({ label = 'Password' }) => <Field label={label} name="password" type="password" autoComplete="new-password" required minLength={8} hint="At least 8 characters." />;
 
+const OAUTH_ERRORS: Record<string, string> = {
+  oauth_state: 'The sign-in did not start in this browser. Try again.',
+  oauth_cancelled: 'Sign-in was cancelled.',
+  oauth_failed: 'The sign-in service gave no valid answer. Try again.',
+  oauth_unverified: 'Your email address is not verified there, so we can\'t use it.',
+  oauth_two_factor: 'This account uses two-factor login. Log in with your password.',
+};
 const Code = () => <Field label="Two-factor code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" title="6 digits" required hint="Six digits from your authenticator app." />;
 
 export function Login() {
@@ -16,11 +23,13 @@ export function Login() {
   const [needsCode, setNeedsCode] = useState(false);
   const navigate = useNavigate();
   const next = useSearchParams()[0].get('next') ?? '/';
+  const oauthError = OAUTH_ERRORS[useSearchParams()[0].get('error') ?? ''];
   // Only paths on this site, so a link can't send people elsewhere after login.
   const target = /^\/(?![/\\])/.test(next) ? next : '/';
   return (
     <>
       <h1>{t('Log in')}</h1>
+      {oauthError && <p role="alert" className="error">{t(oauthError)}</p>}
       <Form action="Log in" submit={async (v) => {
         try {
           signIn(await api('/auth/login', 'POST', v));
@@ -35,6 +44,7 @@ export function Login() {
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         {needsCode && <Code />}
       </Form>
+      <p><a className="button" href="/api/auth/oauth/start">{t('Continue with Pretend ID')}</a></p>
       <p><Link to="/forgot">{t('Forgot your password?')}</Link></p>
       <p>{t('New here?')} <Link to="/signup">{t('Sign up')}</Link></p>
     </>

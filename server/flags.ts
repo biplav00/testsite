@@ -9,9 +9,16 @@ export const FLAGS = {
   broken_pagination: { group: 'Functional', name: 'Broken pagination', description: 'From page 2 on, product lists start one item early: one product repeats and the last one never appears.' },
   duplicate_order: { group: 'Functional', name: 'Duplicate order on double click', description: 'The Place order button stays active, payment takes half a second, and the Idempotency-Key header is ignored.' },
 
+  refund_full_price: { group: 'Functional', name: 'Refunds ignore discounts', description: 'Approved returns pay back the full price, even if the order had a discount.' },
+  hold_leak: { group: 'Functional', name: 'Stock holds never end', description: 'Items held at checkout stay blocked for other shoppers after the ten minutes are over.' },
+  contract_break: { group: 'Functional', name: 'Broken API v2 contract', description: 'API v2 products lose their sku, and price.amount becomes a number instead of text.' },
+  chat_out_of_order: { group: 'Functional', name: 'Chat messages out of order', description: 'Live chat messages arrive after random delays, so quick ones can swap places.' },
+
   latency: { group: 'Resilience', name: 'Added latency', description: 'Every API request waits a little longer: 0.5 to 2 seconds unless you change it.' },
   random_errors: { group: 'Resilience', name: 'Random 500 errors', description: 'Some API requests fail with a 500: 20% unless you change it.' },
   dropped_connections: { group: 'Resilience', name: 'Dropped connections', description: 'Some API requests have their connection closed without a response: 10% unless you change it.' },
+
+  double_charge: { group: 'Resilience', name: 'Retries charge twice', description: 'A repeated payment call uses a new idempotency key. Pay with card 4000000000000127 to be charged twice.' },
 
   n_plus_one: { group: 'Performance', name: 'N+1 queries', description: 'Product lists load ratings with one query per product instead of one for the page.' },
   missing_index: { group: 'Performance', name: 'Missing index', description: 'Drops the index on reviews.product_id, so every rating lookup scans the whole table.' },
@@ -32,6 +39,11 @@ export const FLAGS = {
   weak_reset: { group: 'Security', name: 'Weak password reset links', description: 'Reset links use a four-digit number, so they can be guessed.' },
   two_factor_bypass: { group: 'Security', name: 'Two-factor login skipped', description: 'POST /api/auth/token does not ask for the two-factor code.' },
 
+  staff_permissions_off: { group: 'Security', name: 'Staff roles not checked', description: 'Any staff role can use every admin route, so the warehouse can manage users.' },
+  oauth_state_off: { group: 'Security', name: 'Sign-in state not checked', description: 'Sign-in runs without state, nonce and PKCE checks, so the callback accepts a code from any browser, so an attacker can log someone into the wrong account.' },
+  graphql_no_limit: { group: 'Security', name: 'No GraphQL depth limit', description: 'GraphQL queries can nest without limit and overload the database.' },
+  webhook_unsigned: { group: 'Security', name: 'Unsigned payment webhooks', description: 'Payment webhooks are trusted without a signature, so anyone who knows the reference can mark an order as paid. Staff can read references in the payment provider.' },
+
   missing_labels: { group: 'Accessibility and visual', name: 'Missing labels', description: 'Form fields lose their labels, and images lose their alt text.' },
   poor_contrast: { group: 'Accessibility and visual', name: 'Poor contrast', description: 'Text and buttons become too pale to read easily.' },
   focus_order: { group: 'Accessibility and visual', name: 'Broken focus order', description: 'Tab jumps between fields in the wrong order, and the focus outline is hidden.' },
@@ -44,10 +56,18 @@ export type FlagKey = keyof typeof FLAGS;
 const APP_WIDE: FlagKey[] = ['missing_index', 'memory_leak'];
 const isFlag = (key: string): key is FlagKey => Object.hasOwn(FLAGS, key);
 
+/** The only flags the pages need to know about. */
+const PAGE_FLAGS: FlagKey[] = ['duplicate_order', 'stored_xss', 'open_redirect', 'missing_labels', 'poor_contrast', 'focus_order', 'layout_shift'];
+
 const appFlags = new Set<FlagKey>();
+/** On, but not shown in the flag list. */
+const mystery = new Set<FlagKey>();
 /** Flags of the current request when it sent X-Lab-Flags. They replace the app-wide ones. */
 export const requestFlags = new AsyncLocalStorage<Set<FlagKey> | null>();
-export const isOn = (key: FlagKey) => (APP_WIDE.includes(key) ? appFlags : requestFlags.getStore() ?? appFlags).has(key);
+export function isOn(key: FlagKey) {
+  const own = APP_WIDE.includes(key) ? null : requestFlags.getStore();
+  return own ? own.has(key) : appFlags.has(key) || mystery.has(key);
+}
 
 export function parseFlagHeader(header: string | string[] | undefined) {
   if (header === undefined) return null;
@@ -62,8 +82,29 @@ export function parseFlagHeader(header: string | string[] | undefined) {
 const describe = (on: (key: FlagKey) => boolean) =>
   Object.entries(FLAGS).map(([key, f]) => ({ key, ...f, on: on(key as FlagKey), perRequest: !APP_WIDE.includes(key as FlagKey) }));
 /** What this request sees, so a page opened with X-Lab-Flags shows those defects too. */
-export const flagsForRequest = () => describe(isOn);
-export const flagsForApp = () => describe((key) => appFlags.has(key));
+export const flagsForRequest = () => ({ flags: describe((key) => (APP_WIDE.includes(key) ? appFlags : requestFlags.getStore() ?? appFlags).has(key)), mysteryLeft: mystery.size });
+export const flagsForApp = () => ({ flags: describe((key) => appFlags.has(key)), mysteryLeft: mystery.size });
+export const pageFlags = () => PAGE_FLAGS.filter(isOn);
+
+/** Turns on random defects without saying which. */
+export function startMystery(count: number, group?: string) {
+  const choices = (Object.keys(FLAGS) as FlagKey[]).filter((k) => !APP_WIDE.includes(k) && !appFlags.has(k) && (!group || FLAGS[k].group === group));
+  if (choices.length < count) throw new HttpError(400, 'too_few_defects', `Only ${choices.length} defects can be hidden here.`);
+  mystery.clear();
+  while (mystery.size < count) mystery.add(choices[Math.floor(Math.random() * choices.length)]);
+}
+
+/** A right guess moves the defect to the normal list, still on. */
+export function guessMystery(key: string) {
+  const correct = isFlag(key) && mystery.delete(key);
+  if (correct) appFlags.add(key as FlagKey);
+  return { correct, left: mystery.size };
+}
+
+export function revealMystery() {
+  for (const key of mystery) appFlags.add(key);
+  mystery.clear();
+}
 
 const DEFAULTS = { latencyMinMs: 500, latencyMaxMs: 2000, errorPercent: 20, dropPercent: 10 };
 export type Settings = typeof DEFAULTS;
@@ -81,7 +122,10 @@ export async function setFlags(changes: Partial<Record<FlagKey, boolean>>) {
   if (changes.memory_leak === false) leaked.length = 0;
   for (const [key, value] of Object.entries(changes)) {
     if (value) appFlags.add(key as FlagKey);
-    else appFlags.delete(key as FlagKey);
+    else {
+      appFlags.delete(key as FlagKey);
+      mystery.delete(key as FlagKey);
+    }
   }
 }
 

@@ -1,18 +1,29 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import type { Currency } from '../i18n.ts';
 import { api, type Order, type Page, type Product } from '../api.ts';
 import { Breadcrumbs, Field, Form, Loading, Pager, ProductImage, useTitle } from '../components/ui.tsx';
-import { useLoad, useText } from '../state.tsx';
+import { useApp, useLoad, useText } from '../state.tsx';
 import { OrderTable } from './orders.tsx';
+
+const SECTIONS = [
+  ['Products', '/admin/products', 'products:write'], ['Orders', '/admin/orders', 'orders:read'], ['Returns', '/admin/returns', 'returns:decide'],
+  ['Chats', '/admin/chats', 'chat:answer'], ['Users', '/admin/users', 'users:manage'], ['Reports', '/admin/reports', 'reports:read'],
+];
+/** Opens the first section this person may use. */
+export function AdminHome() {
+  const { can } = useApp();
+  return <Navigate to={SECTIONS.find(([, , permission]) => can(permission))![1]} replace />;
+}
 
 /** Shared frame for every admin page. Each section and form has its own URL. */
 export function AdminLayout() {
+  const { can } = useApp();
   return (
     <>
       <p className="eyebrow">Admin</p>
       <nav aria-label="Admin sections" className="tabs">
-        <NavLink to="/admin/products">Products</NavLink><NavLink to="/admin/orders">Orders</NavLink><NavLink to="/admin/reports">Reports</NavLink>
+        {SECTIONS.filter(([, , permission]) => can(permission)).map(([name, to]) => <NavLink key={to} to={to}>{name}</NavLink>)}
       </nav>
       <Outlet />
     </>
@@ -30,7 +41,7 @@ export function AdminProducts() {
     <>
       <h1>Products</h1>
       <Form action="Search" submit={async (v) => { setQ(v.q); setPage(1); }}><Field label="Search products" name="q" type="search" /></Form>
-      <p><Link className="button" to="/admin/products/new">Add product</Link></p>
+      <p><Link className="button" to="/admin/products/new">Add product</Link> <Link className="button" to="/admin/products/import">Import from CSV</Link></p>
       {removing && <dialog open aria-labelledby="remove-title" className="inline-dialog">
         <h2 id="remove-title">Delete {removing.name}?</h2>
         <p>Its reviews are deleted too. Past orders keep the product name.</p>
@@ -89,9 +100,10 @@ export function Editor({ product }: { product: Product | null }) {
   );
 }
 
-const NEXT: Record<string, string[]> = { paid: ['shipped', 'cancelled'], shipped: ['delivered'] };
+const NEXT: Record<string, [status: string, permission: string][]> = { paid: [['shipped', 'orders:ship'], ['cancelled', 'orders:cancel']], shipped: [['delivered', 'orders:ship']] };
 export function AdminOrders() {
   useTitle('Admin: Orders');
+  const { can } = useApp();
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [problem, setProblem] = useState('');
@@ -100,12 +112,12 @@ export function AdminOrders() {
     <>
       <h1>Orders</h1>
       <div className="row">
-        <Field label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} options={[['', 'All'], 'paid', 'shipped', 'delivered', 'cancelled']} />
+        <Field label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} options={[['', 'All'], 'pending', 'paid', 'shipped', 'delivered', 'cancelled', ['payment_failed', 'payment failed']]} />
         <a className="button" href="/api/admin/orders.csv" download>Export CSV</a>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
       {!data ? <Loading error={error} retry={reload} /> : <>
-        <OrderTable orders={data.items} action={(o) => <span className="row">{(NEXT[o.status] ?? []).map((s) => (
+        <OrderTable orders={data.items} action={(o) => <span className="row">{(NEXT[o.status] ?? []).filter(([, permission]) => can(permission)).map(([s]) => (
           <button key={s} aria-label={`Mark order ${o.id} ${s}`} onClick={async () => {
             setProblem('');
             await api(`/admin/orders/${o.id}`, 'PATCH', { status: s }).catch((e) => setProblem(e.message));

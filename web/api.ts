@@ -1,12 +1,14 @@
 import type { Currency } from './i18n.ts';
 
-export type User = { id: number; email: string; name: string; role: 'customer' | 'admin'; twoFactor: boolean };
+export type User = { id: number; email: string; name: string; role: 'customer' | 'admin' | 'support' | 'warehouse'; twoFactor: boolean };
 export type Product = { id: number; sku: string; name: string; description: string; category: string; priceCents: number; currency: Currency; stock: number; rating: number; reviewCount: number };
 export type Review = { id: number; author: string; rating: number; body: string; createdAt: string };
-export type Cart = { items: { productId: number; name: string; priceCents: number; qty: number; stock: number }[]; currency: Currency; subtotalCents: number; discountCents: number; deliveryCents: number; totalCents: number };
-export type Order = { id: number; userId: number; status: string; currency: Currency; subtotalCents: number; discountCents: number; deliveryCents: number; totalCents: number; discountCode: string | null; createdAt: string };
-export type FullOrder = Order & { address: { name: string; line1: string; city: string; postcode: string }; items: { productId: number | null; name: string; priceCents: number; qty: number }[] };
+export type Return = { id: number; orderId: number; status: string; reason: string; refundCents: number | null; currency: Currency; createdAt: string; items: { orderItemId: number; name: string; qty: number }[] };
+export type Cart = { discountCodes: string[]; items: { productId: number; name: string; priceCents: number; qty: number; stock: number }[]; currency: Currency; subtotalCents: number; discountCents: number; deliveryCents: number; totalCents: number };
+export type Order = { id: number; userId: number; status: string; currency: Currency; subtotalCents: number; discountCents: number; deliveryCents: number; totalCents: number; refundedCents: number; discountCode: string | null; createdAt: string };
+export type FullOrder = Order & { address: { name: string; line1: string; city: string; postcode: string }; items: { id: number; productId: number | null; name: string; priceCents: number; qty: number }[]; returns: Pick<Return, 'id' | 'status' | 'reason' | 'refundCents' | 'createdAt' | 'items'>[] };
 export type Flag = { key: string; group: string; name: string; description: string; on: boolean; perRequest: boolean };
+export type LabFlags = { flags: Flag[]; mysteryLeft: number };
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 
 export class ApiError extends Error {

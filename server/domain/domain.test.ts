@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canChange } from './order-status.ts';
 import { convert, deliveryFor, priceCart, type Discount } from './pricing.ts';
+import { parseCsv, readProducts } from './csv.ts';
+import { can, permissionsOf } from './permissions.ts';
+import { refundFor } from './returns.ts';
 import { matchTotp, toBase32, totp } from './totp.ts';
 
-const code: Discount = { code: 'SAVE15', percent: 15, minSpendCents: 5000, maxDiscountCents: 3000 };
-const cart = (priceCents: number, qty = 1) => [{ priceCents, qty }];
+const code: Discount = { code: 'SAVE15', kind: 'percent', value: 15, category: null, minSpendCents: 5000, maxDiscountCents: 3000, combinable: false };
+const cart = (priceCents: number, qty = 1) => [{ priceCents, qty, category: 'Garden' }];
 
 test('discount starts exactly at the minimum spend and stops at the cap', () => {
-  const price = (cents: number) => priceCart(cart(cents), { currency: 'USD', region: 'mainland', discount: code });
+  const price = (cents: number) => priceCart(cart(cents), { currency: 'USD', region: 'mainland', discounts: [code] });
   assert.throws(() => price(4999), { code: 'discount_min_spend' });
   assert.equal(price(5000).discountCents, 750);
   assert.equal(price(20000).discountCents, 3000);
@@ -20,13 +23,46 @@ test('delivery is free from the limit, after the discount', () => {
   assert.equal(deliveryFor(5000, 'mainland', 'USD'), 0);
   assert.equal(deliveryFor(4500, 'mainland', 'EUR'), 0);
   assert.equal(deliveryFor(1_000_000, 'international', 'USD'), 1995);
-  assert.equal(priceCart(cart(5000), { currency: 'USD', region: 'mainland', discount: code }).deliveryCents, 495);
-  assert.equal(priceCart([], { currency: 'USD', region: 'mainland', discount: code }).totalCents, 0);
+  assert.equal(priceCart(cart(5000), { currency: 'USD', region: 'mainland', discounts: [code] }).deliveryCents, 495);
+  assert.equal(priceCart([], { currency: 'USD', region: 'mainland', discounts: [code] }).totalCents, 0);
 });
 
 test('conversion rounds halves up', () => {
   assert.equal(convert(4995, 'EUR'), 4496);
   assert.equal(convert(4995, 'USD'), 4995);
+});
+
+test('codes combine only when all of them allow it', () => {
+  const fixed: Discount = { ...code, code: 'TAKE5', kind: 'fixed', value: 500, minSpendCents: 0, maxDiscountCents: null, combinable: true };
+  const garden: Discount = { ...fixed, code: 'GARDEN20', kind: 'percent', value: 20, category: 'Garden' };
+  const ship: Discount = { ...fixed, code: 'FREESHIP', kind: 'delivery', value: 0 };
+  const price = (discounts: Discount[], region: 'mainland' | 'international' = 'mainland') =>
+    priceCart([...cart(1000), { priceCents: 1000, qty: 1, category: 'Paint' }], { currency: 'USD', region, discounts });
+  assert.deepEqual(price([fixed, garden, ship]), { subtotalCents: 2000, discountCents: 700, deliveryCents: 0, totalCents: 1300 });
+  assert.equal(price([ship], 'international').deliveryCents, 1995);
+  assert.throws(() => price([{ ...code, minSpendCents: 0 }, fixed]), { code: 'discount_not_combinable' });
+  assert.equal(priceCart(cart(300), { currency: 'USD', region: 'mainland', discounts: [fixed] }).discountCents, 300);
+});
+
+test('refunds of separate returns add up to exactly what was paid', () => {
+  const order = { subtotalCents: 1000, discountCents: 333 };
+  const parts = [0, 1, 2].map((n) => refundFor(order, n * 333, 333));
+  assert.equal(parts.reduce((a, b) => a + b, 0) + refundFor(order, 999, 1), 667);
+});
+
+test('roles get only their own permissions', () => {
+  assert.deepEqual(permissionsOf('customer'), []);
+  assert.ok(can('warehouse', 'orders:ship') && !can('warehouse', 'orders:cancel'));
+});
+
+test('csv handles quotes and line breaks, and reports bad rows by line', () => {
+  const text = '\uFEFFsku,name,description,category,price,stock\r\nA1,"Big, ""blue""\nbucket",x,Garden,12.5,3\nA2,Bad,x,Garden,-1,3\n\nA1,Twice,x,Garden,1,1';
+  const { products, errors } = readProducts(parseCsv(text));
+  assert.equal(products.length, 1);
+  assert.equal(products[0].name, 'Big, "blue"\nbucket');
+  assert.equal(products[0].price_cents, 1250);
+  assert.deepEqual(errors.map((e) => e.line), [4, 6]);
+  assert.throws(() => parseCsv('a,"b'), { code: 'invalid_csv' });
 });
 
 test('orders only move forward', () => {
