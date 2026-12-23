@@ -114,5 +114,5 @@ The site is in English and German, with prices in dollars and euros. It follows 
 
 - `server/flags.ts` defines every defect. Search for `isOn('` to see where each one acts.
 - `npm install`, then `npm run dev:web` serves the site with live reload on http://127.0.0.1:5173, using the API in Docker.
-- Releases are automatic. Commits follow Conventional Commits, and release-please keeps a release pull request open. Merging it bumps the version, updates `CHANGELOG.md`, tags `vX.Y.Z` and publishes `ghcr.io/biplav00/testsite:X.Y.Z`. To run a release instead of this code: `TESTSITE_VERSION=X.Y.Z docker compose up --no-build --wait`. The image is private, so log in first with `docker login ghcr.io`.
+- Releases are automatic. Pull requests are squash-merged, so each PR title becomes one Conventional Commit and one changelog line, and release-please keeps a release pull request open. Merging it bumps the version, updates `CHANGELOG.md`, tags `vX.Y.Z` and publishes `ghcr.io/biplav00/testsite:X.Y.Z`. To run a release instead of this code: `TESTSITE_VERSION=X.Y.Z docker compose up --no-build --wait`. The image is private, so log in first with `docker login ghcr.io`.
 - `npm run typecheck` checks both the server and the site.
