@@ -8,14 +8,16 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:8080:8080"]
     environment:
-      DATABASE_URL: postgres://shop:shop@db:5432/shop
+      # The database and the payment provider are reached through toxiproxy, so the Lab can break those connections.
+      DATABASE_URL: postgres://shop:shop@toxiproxy:5432/shop
+      TOXIPROXY_URL: http://toxiproxy:8474
       SMTP_URL: smtp://mail:1025
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-5}
       WEBHOOK_URL: ${WEBHOOK_URL:-http://127.0.0.1:8080/api/webhooks/receiver}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-webhook-secret}
       JWT_SECRET: ${JWT_SECRET:-}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,app,host.docker.internal}
-      PAYMENT_URL: http://fakes:9090
+      PAYMENT_URL: http://toxiproxy:9090
       OAUTH_URL: http://fakes:9090
       OAUTH_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-http://localhost:9090}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
@@ -27,6 +29,7 @@ services:
       db: { condition: service_healthy }
       mail: { condition: service_started }
       fakes: { condition: service_healthy }
+      toxiproxy: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 5s
@@ -50,6 +53,22 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/health"]
       interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # Sits between the app and its services and makes real network faults on request.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8474:8474"]
+    volumes: ["./toxiproxy.json:/config/toxiproxy.json:ro"]
+    mem_limit: 64m
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 2s
       timeout: 3s
       retries: 10
 

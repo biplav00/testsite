@@ -22,4 +22,4 @@ COPY server server
 COPY fakes fakes
 USER node
 EXPOSE 8080
-CMD ["node", "server/index.ts"]
+CMD ["node", "--import", "./server/tracing.ts", "server/index.ts"]

@@ -40,6 +40,7 @@ async function login(input: { email: string; password: string; code?: string }, 
   const email = input.email.toLowerCase();
   const entry = attempt(email);
   const [user] = await query('SELECT * FROM users WHERE email = $1', [email]);
+  if (!user && isOn('user_enumeration')) throw new HttpError(401, 'unknown_email', 'No account uses this email address.');
   // An unknown email costs the same time as a wrong password.
   const ok = await checkPassword(input.password, user?.password_hash ?? dummyHash);
   if (!user || !ok) throw new HttpError(401, 'invalid_credentials', 'The email or password is wrong.');
@@ -95,7 +96,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     tags, summary: 'Log in with a session cookie', body: Credentials, response: { 200: Me, '4xx': Err },
   } }, async (req, reply) => {
     const user = await login(req.body);
-    const csrf = await startSession(reply, user.id);
+    const csrf = await startSession(reply, user.id, req.cookies.sid);
     return { user, permissions: permissionsOf(user.role), csrfToken: csrf };
   });
 
@@ -155,6 +156,7 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     // Only the short tokens of the flag can clash; the newer one wins.
     const [user] = await query(`INSERT INTO email_tokens SELECT $1, id, 'reset', app_now() + interval '1 hour' FROM users
       WHERE email = $2 ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at RETURNING user_id`, [token, req.body.email.toLowerCase()]);
+    if (!user && isOn('user_enumeration')) throw new HttpError(404, 'unknown_email', 'No account uses this email address.');
     if (user) sendMail(req.body.email.toLowerCase(), 'Reset your password', `Choose a new password:\n${APP_URL}/reset?token=${token}\n\nThe link lasts one hour.\n`);
     return reply.code(202).send(null);
   });

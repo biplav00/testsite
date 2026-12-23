@@ -1,11 +1,10 @@
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import websocket from '@fastify/websocket';
+import { trace } from '@opentelemetry/api';
 import Fastify, { type FastifyError } from 'fastify';
 import pkg from '../package.json' with { type: 'json' };
 import { verifyJwt } from './crypto.ts';
@@ -25,11 +24,12 @@ import realtime from './routes/realtime.ts';
 import support from './routes/support.ts';
 import v2 from './routes/v2.ts';
 import { loadClock } from './clock.ts';
+import { migrate } from './migrate.ts';
 import { settlePending } from './services/orders.ts';
 import { reset } from './seed.ts';
 
 const allowedHosts = (process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1,app,host.docker.internal').split(',');
-const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
+const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'";
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'warn' }, forceCloseConnections: true, ajv: { customOptions: { removeAdditional: false } } });
 
@@ -78,10 +78,25 @@ app.addHook('onRequest', async (req, reply) => {
   if (!allowedHosts.includes(req.hostname)) throw new HttpError(403, 'unknown_host', 'This host name is not in ALLOWED_HOSTS.');
 
   reply.header('x-content-type-options', 'nosniff').header('referrer-policy', 'same-origin');
-  if (!req.url.startsWith('/docs') && !isOn('stored_xss')) reply.header('content-security-policy', CSP);
+  const traceId = trace.getActiveSpan()?.spanContext().traceId;
+  if (traceId) reply.header('x-trace-id', traceId);
+  const framing = isOn('clickjacking') ? '' : "; frame-ancestors 'self'";
+  if (!isOn('clickjacking')) reply.header('x-frame-options', 'SAMEORIGIN');
+  if (!req.url.startsWith('/docs') && !isOn('stored_xss')) reply.header('content-security-policy', CSP + framing);
 
   // A cached page would keep its old security headers after a flag changes.
   reply.header('cache-control', req.url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store');
+  if (isOn('cache_private') && /^\/api\/(auth\/me|orders|cart)\b/.test(req.url)) reply.header('cache-control', 'public, max-age=600');
+
+  // Without the flag no other site may read answers, because no CORS headers are sent at all.
+  if (isOn('cors_open') && req.headers.origin) {
+    reply.header('access-control-allow-origin', req.headers.origin).header('access-control-allow-credentials', 'true').header('vary', 'Origin');
+    if (req.method === 'OPTIONS') {
+      reply.header('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE')
+        .header('access-control-allow-headers', req.headers['access-control-request-headers'] ?? '').code(204).send();
+      return reply;
+    }
+  }
 
   if (!req.url.startsWith('/api/')) return;
 
@@ -158,17 +173,7 @@ app.setNotFoundHandler((req, reply) => {
   return reply.code(404).send({ error: { code: 'not_found', message: 'There is nothing at this address.' } });
 });
 
-const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-const schemaHash = createHash('sha256').update(schema).digest('hex');
-await query('CREATE TABLE IF NOT EXISTS schema_version (hash text NOT NULL)');
-const [current] = await query('SELECT hash FROM schema_version');
-const [{ old }] = await query(`SELECT to_regclass('users') IS NOT NULL AS old`);
-if (current ? current.hash !== schemaHash : old) {
-  console.error('This database was made by another version of the app. Its data is only test data: run "docker compose down -v", then start again.');
-  process.exit(1);
-}
-await query(schema);
-if (!current) await query('INSERT INTO schema_version VALUES ($1)', [schemaHash]);
+await migrate();
 await loadClock();
 await setFlags({ missing_index: false });
 if (!(await query('SELECT 1 FROM users LIMIT 1')).length) await reset();

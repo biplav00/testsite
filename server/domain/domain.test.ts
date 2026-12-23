@@ -5,6 +5,8 @@ import { convert, deliveryFor, priceCart, type Discount } from './pricing.ts';
 import { parseCsv, readProducts } from './csv.ts';
 import { can, permissionsOf } from './permissions.ts';
 import { refundFor } from './returns.ts';
+import { textPdf } from './pdf.ts';
+import { deliverySlots } from './slots.ts';
 import { matchTotp, toBase32, totp } from './totp.ts';
 
 const code: Discount = { code: 'SAVE15', kind: 'percent', value: 15, category: null, minSpendCents: 5000, maxDiscountCents: 3000, combinable: false };
@@ -77,4 +79,29 @@ test('totp matches the RFC 6238 vectors and refuses reuse', () => {
   assert.equal(totp(secret, Math.floor(1111111109 / 30)), '081804');
   assert.equal(matchTotp(secret, '287082', 0, 59_000), 1);
   assert.equal(matchTotp(secret, '287082', 1, 59_000), null);
+});
+
+test('delivery slots keep shop time across a clock change, and the defect does not', () => {
+  // Friday 26 March 2027; UK clocks go forward on Sunday 28 March.
+  const now = Date.parse('2027-03-26T10:00:00Z');
+  const first = (slots: { start: string }[], day: string) => slots.find((s) => s.start.startsWith(day))!.start;
+  const right = deliverySlots(now);
+  assert.equal(first(right, '2027-03-27'), '2027-03-27T08:00:00.000Z');
+  assert.equal(first(right, '2027-03-29'), '2027-03-29T07:00:00.000Z');
+  assert.ok(!right.some((s) => s.start.startsWith('2027-03-28')));
+  assert.equal(first(deliverySlots(now, true), '2027-03-29'), '2027-03-29T08:00:00.000Z');
+  // From 18:00 the next day is closed: Thursday evening starts on Saturday, Friday evening skips Sunday too.
+  assert.equal(deliverySlots(Date.parse('2027-03-25T18:30:00Z'))[0].start, '2027-03-27T08:00:00.000Z');
+  assert.equal(deliverySlots(Date.parse('2027-03-26T18:30:00Z'))[0].start, '2027-03-29T07:00:00.000Z');
+});
+
+test('pdf offsets point at their objects, and text is escaped', () => {
+  const pdf = textPdf('Invoice', ['Total (EUR) 12.00', 'Ünïcode → ok', ...Array.from({ length: 60 }, (_, i) => `line ${i}`)]).toString('latin1');
+  const [, table] = pdf.split('\nxref\n');
+  const offsets = [...table.matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  offsets.forEach((at, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj`, at)));
+  assert.ok(pdf.startsWith('xref', Number(pdf.match(/startxref\n(\d+)/)![1])));
+  assert.match(pdf, /\(Total \\\(EUR\\\) 12\.00\)/);
+  assert.match(pdf, /\/Count 2/);
+  assert.match(pdf, /\(Ünïcode \? ok\)/);
 });

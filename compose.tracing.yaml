@@ -1,0 +1,15 @@
+# Adds tracing. Start with: docker compose -f compose.yaml -f compose.tracing.yaml up --build --wait
+# Then open http://localhost:16686. Each API answer has an X-Trace-Id header to search for.
+services:
+  app:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: testsite
+    depends_on:
+      jaeger: { condition: service_started }
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:16686:16686"]
+    mem_limit: 384m

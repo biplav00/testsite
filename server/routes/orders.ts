@@ -3,7 +3,8 @@ import Type from 'typebox';
 import { query, queryPage } from '../db.ts';
 import { isOn } from '../flags.ts';
 import { HttpError } from '../errors.ts';
-import { Address, Currency, Empty, Err, guard, Id, Order, ORDER_COLUMNS, OrderSummary, Page, Paging, Region, requireUser, ReturnStatus } from '../http.ts';
+import { Address, Currency, Empty, Err, guard, Id, Order, ORDER_COLUMNS, OrderSummary, Page, Paging, Region, requireUser, ReturnStatus, type User } from '../http.ts';
+import { textPdf } from '../domain/pdf.ts';
 import { can } from '../domain/permissions.ts';
 import { holdCart, placeOrder, readCart, readOrder, releaseHold, setCartItem } from '../services/orders.ts';
 import { requestReturn } from '../services/returns.ts';
@@ -66,13 +67,14 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         cardNumber: Type.String({ pattern: '^\\d{16}$' }), expiry: Type.String({ pattern: '^(0[1-9]|1[0-2])/\\d{2}$' }), cvc: Type.String({ pattern: '^\\d{3}$' }),
       }),
       currency: Currency, discountCode: DiscountCode,
+      deliverySlot: Type.Optional(Type.String({ format: 'date-time', description: 'start of a slot from GET /api/delivery/slots' })),
     }),
     response: { 200: Order, 201: Order, '4xx': Err },
   } }, async (req, reply) => {
-    const { address, payment, currency, discountCode } = req.body;
+    const { address, payment, currency, discountCode, deliverySlot } = req.body;
     const user = req.user!;
     const { order, created } = await placeOrder(user.id, {
-      address, cardNumber: payment.cardNumber, currency, discountCode, idempotencyKey: req.headers['idempotency-key'],
+      address, cardNumber: payment.cardNumber, currency, discountCode, idempotencyKey: req.headers['idempotency-key'], deliverySlot,
     });
     return reply.code(created ? 201 : 200).send(order);
   });
@@ -83,11 +85,29 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
     return queryPage(ORDER_COLUMNS, 'orders WHERE user_id = $1', 'id DESC', [req.user!.id], req.query);
   });
 
-  app.get('/orders/:id', { schema: { tags, summary: 'One of your orders', params: Id, response: { 200: Order, '4xx': Err } } }, async (req) => {
-    const order = await readOrder(req.params.id);
-    const allowed = order && (order.userId === req.user!.id || can(req.user!.role, 'orders:read') || isOn('idor'));
-    if (!allowed) throw new HttpError(404, 'not_found', 'This order does not exist.');
+  const readOwnOrder = async (user: User, id: number) => {
+    const order = await readOrder(id);
+    if (!order || !(order.userId === user.id || can(user.role, 'orders:read') || isOn('idor'))) throw new HttpError(404, 'not_found', 'This order does not exist.');
     return order;
+  };
+
+  app.get('/orders/:id', { schema: { tags, summary: 'One of your orders', params: Id, response: { 200: Order, '4xx': Err } } }, async (req) => readOwnOrder(req.user!, req.params.id));
+
+  app.get('/orders/:id/invoice.pdf', { schema: {
+    tags, summary: 'The invoice as a PDF download', params: Id,
+    response: { 200: { description: 'PDF file', content: { 'application/pdf': { schema: Type.Unknown() } } }, '4xx': Err },
+  } }, async (req, reply) => {
+    const o = await readOwnOrder(req.user!, req.params.id);
+    if (o.status === 'pending' || o.status === 'payment_failed') throw new HttpError(409, 'no_invoice', 'There is no invoice until the order is paid.');
+    const money = (cents: number) => `${(cents / 100).toFixed(2)} ${o.currency}`;
+    const lines = [
+      'Fernhill Hardware', `Invoice for order ${o.id}`, `Date: ${o.createdAt.slice(0, 10)}`, '',
+      'Billed to:', o.address.name, o.address.line1, `${o.address.city} ${o.address.postcode}`, '',
+      ...o.items.map((i: { qty: number; name: string; priceCents: number }) => `${i.qty} x ${i.name}  ${money(i.priceCents * i.qty)}`), '',
+      `Subtotal: ${money(o.subtotalCents)}`, ...(o.discountCents ? [`Discount: -${money(o.discountCents)}`] : []), `Delivery: ${money(o.deliveryCents)}`,
+      `Total: ${money(o.totalCents)}`, ...(o.refundedCents ? [`Paid back: ${money(o.refundedCents)}`] : []), `Status: ${o.status}`,
+    ];
+    return reply.type('application/pdf').header('content-disposition', `attachment; filename="invoice-${o.id}.pdf"`).send(textPdf(`Invoice ${o.id}`, lines));
   });
 
   app.post('/orders/:id/returns', { schema: {
