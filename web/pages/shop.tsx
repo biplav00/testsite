@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, type Page, type Product, type Review } from '../api.ts';
 import { Field, Form, Breadcrumbs, Loading, Pager, ProductGrid, ProductImage, Rating, useTitle } from '../components/ui.tsx';
+import { variant } from '../experiments.ts';
 import { offlineOn, queueChange } from '../offline.ts';
+import { toast } from '../toast.tsx';
 import { useApp, useLoad, useText } from '../state.tsx';
 
 const SORTS: [string, string][] = [['featured', 'Featured'], ['name', 'Name'], ['price_asc', 'Price, low to high'], ['price_desc', 'Price, high to low'], ['newest', 'Newest']];
@@ -67,7 +69,7 @@ export function ProductPage() {
           <Rating value={product.rating} count={product.reviewCount} />
           <p>{product.description}</p>
           <p data-testid="stock">{product.stock === 0 ? t('Out of stock') : t('{n} in stock', { n: product.stock })}</p>
-          {product.stock > 0 && <Form action="Add to cart" submit={async (v) => {
+          {product.stock > 0 && <div className={`add-${variant('add_button')}`}><Form action="Add to cart" submit={async (v) => {
             setAdded(false);
             if (!user) return navigate(`/login?next=/products/${id}`);
             const qty = Number(v.qty);
@@ -77,9 +79,10 @@ export function ProductPage() {
             });
             await refreshCart();
             setAdded(true);
+            toast(t('Added {name} to your cart.', { name: product.name }));
           }}>
             <Field label="Quantity" name="qty" type="number" min={1} max={Math.min(99, product.stock)} defaultValue={1} required />
-          </Form>}
+          </Form></div>}
           {added && <p role="status">{t('In your cart.')} <Link to="/cart">{t('View cart')}</Link></p>}
           <small>SKU {product.sku}</small>
         </div>
@@ -91,6 +94,7 @@ export function ProductPage() {
           form.reset();
           setPage(1);
           reviews.reload();
+          toast(t('Thank you for your review.'));
           reload();
         }}>
           <Field label="Rating" name="rating" options={['5', '4', '3', '2', '1']} />

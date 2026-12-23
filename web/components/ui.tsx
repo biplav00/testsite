@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Product } from '../api.ts';
-import { useApp, useText } from '../state.tsx';
+import { LOCALES, useApp, useText } from '../state.tsx';
 
 export function useTitle(title: string) {
   const text = useText().t(title);
@@ -55,7 +55,8 @@ export function Form({ submit, action, children, allowRepeat }: { submit: (value
 
 export function Loading({ error, retry }: { error: Error | null; retry?: () => void }) {
   const { t, errorText } = useText();
-  if (!error) return <p role="status">{t('Loading…')}</p>;
+  // Grey placeholder lines while waiting. The hidden text is what screen readers and tests can find.
+  if (!error) return <div className="skeleton" role="status" aria-busy="true"><span className="visually-hidden">{t('Loading…')}</span><i /><i /><i /></div>;
   return <div><p role="alert" className="error">{errorText(error)}</p>{retry && <button onClick={retry}>{t('Try again')}</button>}</div>;
 }
 
@@ -105,7 +106,7 @@ export function ProductGrid({ products }: { products: Product[] }) {
 
 export function Rating({ value, count }: { value: number; count?: number }) {
   const { t, lang } = useText();
-  return <span className="rating">{count === 0 ? t('No reviews yet') : t('{value} out of 5', { value: value.toLocaleString(lang) })}{count ? ` (${count})` : ''}</span>;
+  return <span className="rating">{count === 0 ? t('No reviews yet') : t('{value} out of 5', { value: value.toLocaleString(LOCALES[lang]) })}{count ? ` (${count.toLocaleString(LOCALES[lang])})` : ''}</span>;
 }
 
 export function NeedLogin({ admin, children }: { admin?: boolean; children: ReactNode }) {

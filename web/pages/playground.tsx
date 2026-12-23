@@ -140,6 +140,37 @@ function HoverMenu() {
   );
 }
 
+/** Ten thousand rows, but only the ones in view exist in the page. */
+function LongList() {
+  const [ROW, COUNT, HEIGHT] = [32, 10_000, 320];
+  const [top, setTop] = useState(0);
+  const first = Math.floor(top / ROW);
+  const rows = Array.from({ length: Math.min(COUNT - first, Math.ceil(HEIGHT / ROW) + 1) }, (_, i) => first + i);
+  return (
+    <>
+      <p>Scroll to find a part. Rows far away are not in the page until you get near them.</p>
+      <div className="virtual" role="list" aria-label="Parts" tabIndex={0} style={{ height: HEIGHT }} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
+        <div style={{ height: COUNT * ROW }}>
+          {rows.map((n) => <div role="listitem" key={n} aria-setsize={COUNT} aria-posinset={n + 1} style={{ top: n * ROW, height: ROW }}>Part {n + 1}</div>)}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Slides in over 0.6 seconds. Clicking during the slide can miss. */
+function Animated() {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <>
+      <button aria-expanded={open} aria-controls="slide-panel" onClick={() => setOpen(!open)}>{open ? 'Close panel' : 'Open panel'}</button>
+      <div id="slide-panel" className="panel" data-state={open ? 'open' : 'closed'}><button onClick={() => setSaved(true)}>Save settings</button></div>
+      <p role="status">{saved && 'Settings saved.'}</p>
+    </>
+  );
+}
+
 export function Playground() {
   useTitle('Playground');
   return (
@@ -153,6 +184,8 @@ export function Playground() {
       <Section title="Hover menu"><HoverMenu /></Section>
       <Section title="Infinite scroll"><InfiniteList /></Section>
       <Section title="Shadow DOM"><ShadowDom /></Section>
+      <Section title="Long list"><LongList /></Section>
+      <Section title="Animation"><Animated /></Section>
       <Section title="Frame"><iframe title="Playground frame" src="/frame.html" /></Section>
       <Section title="New tab"><a href="/frame.html" target="_blank" rel="noopener">Open in a new tab</a></Section>
     </>

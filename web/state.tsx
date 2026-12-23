@@ -22,18 +22,22 @@ export const useApp = () => useContext(Context);
 
 const LangContext = createContext<Lang>('en');
 /** Admin, Lab and Playground are English in every language. */
-export const EnglishOnly = ({ children }: { children: ReactNode }) => <LangContext value="en"><div lang="en">{children}</div></LangContext>;
+export const EnglishOnly = ({ children }: { children: ReactNode }) => <LangContext value="en"><div lang="en" dir="ltr">{children}</div></LangContext>;
+/** Arabic uses Arabic-Indic digits, as many Arabic sites do. */
+export const LOCALES: Record<Lang, string> = { en: 'en-US', de: 'de-DE', ar: 'ar-EG' };
 
 export function useText() {
   const lang = useContext(LangContext);
-  const locale = lang === 'de' ? 'de-DE' : 'en-US';
+  const locale = LOCALES[lang];
   return {
     lang,
-    t: (text: string, values?: Record<string, string | number>) => translate(lang, text, values),
+    // Numbers in text use the language's digits, as prices do. No thousands separators, so ids stay readable.
+    t: (text: string, values: Record<string, string | number> = {}) => translate(lang, text,
+      Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'number' ? new Intl.NumberFormat(locale, { useGrouping: false }).format(v) : v]))),
     errorText: (error: Error) => translateError(lang, error),
     money: (cents: number, currency: Currency) => new Intl.NumberFormat(locale, { style: 'currency', currency }).format(cents / 100),
-    time: (iso: string) => new Date(iso).toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
-    day: (iso: string) => new Date(iso).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    time: (iso: string) => new Date(iso).toLocaleTimeString(lang === 'en' ? 'en-GB' : locale, { hour: '2-digit', minute: '2-digit' }),
+    day: (iso: string) => new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
   };
 }
 
@@ -52,7 +56,8 @@ export function AppState({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [cartCount, setCartCount] = useState(0);
   const german = navigator.language.startsWith('de');
-  const [lang, setLang] = useStored<Lang>('lang', german ? 'de' : 'en', ['en', 'de']);
+  const browserLang: Lang = german ? 'de' : navigator.language.startsWith('ar') ? 'ar' : 'en';
+  const [lang, setLang] = useStored<Lang>('lang', browserLang, ['en', 'de', 'ar']);
   const [currency, setCurrency] = useStored<Currency>('currency', german ? 'EUR' : 'USD', ['USD', 'EUR']);
   const [ready, setReady] = useState(false);
 
@@ -76,7 +81,7 @@ export function AppState({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { if (user) void refreshCart(); }, [user?.id, refreshCart]);
 
-  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
 
   const isOn = (key: string) => lab.page.includes(key);
   useEffect(() => {

@@ -1,7 +1,49 @@
 import { useState } from 'react';
 import { api, type Flag, type LabFlags } from '../api.ts';
 import { Field, Form, Loading, useTitle } from '../components/ui.tsx';
+import { EXPERIMENTS, pinVariant, variant, type Experiment } from '../experiments.ts';
 import { useApp, useLoad } from '../state.tsx';
+
+type Faults = { down: boolean; latencyMs: number; jitterMs: number; stallMs: number };
+const PRESETS: [label: string, faults: Partial<Faults>][] = [
+  ['Slow (1 second)', { latencyMs: 1000, jitterMs: 200 }], ['Stalls (5 seconds)', { stallMs: 5000 }], ['Down', { down: true }],
+  ['Healthy', { down: false, latencyMs: 0, jitterMs: 0, stallMs: 0 }],
+];
+
+function Network() {
+  const { data, error, setData, reload } = useLoad(() => api<Record<string, Faults>>('/lab/network'), []);
+  return (
+    <section aria-labelledby="network">
+      <h2 id="network">Network faults</h2>
+      <p>Real connection problems between the app and the services it uses, made by the toxiproxy container. Also <code>PUT /api/lab/network/database</code>.</p>
+      {!data ? <Loading error={error} retry={reload} /> : Object.entries(data).map(([target, f]) => (
+        <div key={target} className="row" data-testid={`network-${target}`}>
+          <strong>{target === 'database' ? 'Database' : 'Payment provider'}:</strong>
+          <span>{f.down ? 'down' : [f.latencyMs && `${f.latencyMs} ms slower`, f.stallMs && `stalls ${f.stallMs} ms`].filter(Boolean).join(', ') || 'healthy'}</span>
+          {PRESETS.map(([label, faults]) => (
+            <button key={label} aria-label={`${target === 'database' ? 'Database' : 'Payment provider'}: ${label}`}
+              onClick={async () => setData(await api(`/lab/network/${target}`, 'PUT', { down: false, latencyMs: 0, jitterMs: 0, stallMs: 0, ...faults }))}>{label}</button>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Experiments() {
+  const [, redraw] = useState(0);
+  return (
+    <section aria-labelledby="experiments">
+      <h2 id="experiments">Experiments</h2>
+      <p>Each visitor gets a variant at random, kept in a cookie. Tests can pin one with <code>?exp=home_hero:b</code> on any page, or set the cookie <code>exp_home_hero=b</code>.</p>
+      <div className="settings">
+        {(Object.keys(EXPERIMENTS) as Experiment[]).map((name) => (
+          <Field key={name} label={name} value={variant(name)} onChange={(e) => { pinVariant(name, e.target.value); document.body.dataset.experiments = document.body.dataset.experiments?.replace(new RegExp(`${name}:\\w`), `${name}:${e.target.value}`); redraw((n) => n + 1); }} options={[...EXPERIMENTS[name]]} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function Lab() {
   useTitle('Lab');
@@ -41,6 +83,8 @@ export function Lab() {
           <button onClick={async () => { await api('/lab/clock', 'PUT', { offsetSeconds: 0 }).catch((e) => setMessage(e.message)); clock.reload(); }}>Back to real time</button>
         </div>
       </section>
+      <Network />
+      <Experiments />
       <section aria-labelledby="mystery">
         <h2 id="mystery">Mystery defects</h2>
         <p>Turn on defects without being told which, then find them with your tests.</p>
