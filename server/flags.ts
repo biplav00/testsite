@@ -12,6 +12,10 @@ export const FLAGS = {
   refund_full_price: { group: 'Functional', name: 'Refunds ignore discounts', description: 'Approved returns pay back the full price, even if the order had a discount.' },
   hold_leak: { group: 'Functional', name: 'Stock holds never end', description: 'Items held at checkout stay blocked for other shoppers after the ten minutes are over.' },
   contract_break: { group: 'Functional', name: 'Broken API v2 contract', description: 'API v2 products lose their sku, and price.amount becomes a number instead of text.' },
+  stale_suggestions: { group: 'Functional', name: 'Stale search suggestions', description: 'Search suggestions for shorter text answer later, and the page shows whichever answer comes last, so typing fast leaves the wrong list.' },
+  toast_too_fast: { group: 'Functional', name: 'Toasts vanish too fast', description: 'Pop-up messages disappear after 0.8 seconds instead of 6, too fast to read or to check in a test.' },
+  slot_dst_bug: { group: 'Functional', name: 'Delivery slots ignore clock changes', description: 'Delivery days are counted as 24 hours from the first one, so after the clocks change every slot is an hour off.' },
+  slot_timezone_bug: { group: 'Functional', name: 'Delivery slots in the wrong time zone', description: "The checkout shows delivery slots in the browser's time zone while still calling it UK time." },
   chat_out_of_order: { group: 'Functional', name: 'Chat messages out of order', description: 'Live chat messages arrive after random delays, so quick ones can swap places.' },
 
   latency: { group: 'Resilience', name: 'Added latency', description: 'Every API request waits a little longer: 0.5 to 2 seconds unless you change it.' },
@@ -21,6 +25,7 @@ export const FLAGS = {
   double_charge: { group: 'Resilience', name: 'Retries charge twice', description: 'A repeated payment call uses a new idempotency key. Pay with card 4000000000000127 to be charged twice.' },
 
   n_plus_one: { group: 'Performance', name: 'N+1 queries', description: 'Product lists load ratings with one query per product instead of one for the page.' },
+  redos: { group: 'Performance', name: 'Slow search check (ReDoS)', description: 'Product searches are checked with a regular expression that backtracks for seconds on text like "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!". The app has one CPU, so every other request waits too. The first time is the slowest.' },
   missing_index: { group: 'Performance', name: 'Missing index', description: 'Drops the index on reviews.product_id, so every rating lookup scans the whole table.' },
   memory_leak: { group: 'Performance', name: 'Memory leak', description: 'Each product detail request keeps 256 KB forever. The app restarts when it reaches its memory limit, which also turns all flags off.' },
   oversell: { group: 'Performance', name: 'Oversell race', description: 'Checkout reads stock and writes it back without a lock, so simultaneous buyers can buy the same unit.' },
@@ -44,6 +49,12 @@ export const FLAGS = {
   graphql_no_limit: { group: 'Security', name: 'No GraphQL depth limit', description: 'GraphQL queries can nest without limit and overload the database.' },
   webhook_unsigned: { group: 'Security', name: 'Unsigned payment webhooks', description: 'Payment webhooks are trusted without a signature, so anyone who knows the reference can mark an order as paid. Staff can read references in the payment provider.' },
 
+  cors_open: { group: 'Security', name: 'CORS open to every site', description: 'Any website may read API answers with the visitor\'s cookie, including the CSRF token. Log in again after turning it on, so the cookie is sent to other sites.' },
+  clickjacking: { group: 'Security', name: 'Pages can be framed', description: 'Other websites may show the shop in a frame, so they can trick people into clicking its buttons.' },
+  user_enumeration: { group: 'Security', name: 'Reveals which emails have accounts', description: 'Login and password reset say when no account uses an email address.' },
+  cache_private: { group: 'Security', name: 'Private answers cached', description: 'Your account, cart and orders may be cached by the browser and proxies for ten minutes, so the next person on the computer can see them.' },
+  session_fixation: { group: 'Security', name: 'Session fixation', description: 'Logging in keeps the session cookie the browser already had, so whoever planted it is logged in too.' },
+
   missing_labels: { group: 'Accessibility and visual', name: 'Missing labels', description: 'Form fields lose their labels, and images lose their alt text.' },
   poor_contrast: { group: 'Accessibility and visual', name: 'Poor contrast', description: 'Text and buttons become too pale to read easily.' },
   focus_order: { group: 'Accessibility and visual', name: 'Broken focus order', description: 'Tab jumps between fields in the wrong order, and the focus outline is hidden.' },
@@ -57,7 +68,7 @@ const APP_WIDE: FlagKey[] = ['missing_index', 'memory_leak'];
 const isFlag = (key: string): key is FlagKey => Object.hasOwn(FLAGS, key);
 
 /** The only flags the pages need to know about. */
-const PAGE_FLAGS: FlagKey[] = ['duplicate_order', 'stored_xss', 'open_redirect', 'missing_labels', 'poor_contrast', 'focus_order', 'layout_shift'];
+const PAGE_FLAGS: FlagKey[] = ['stale_suggestions', 'toast_too_fast', 'slot_timezone_bug', 'duplicate_order', 'stored_xss', 'open_redirect', 'missing_labels', 'poor_contrast', 'focus_order', 'layout_shift'];
 
 const appFlags = new Set<FlagKey>();
 /** On, but not shown in the flag list. */

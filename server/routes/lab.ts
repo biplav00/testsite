@@ -4,7 +4,11 @@ import { readClock, setClock } from '../clock.ts';
 import { FLAGS, flagsForApp, flagsForRequest, guessMystery, pageFlags, resetLab, revealMystery, setFlags, settings, startMystery, type FlagKey } from '../flags.ts';
 import { HttpError } from '../errors.ts';
 import { Err, requireSameOrigin } from '../http.ts';
+import { clearFaults, readFaults, setFaults, TARGETS, type Target } from '../network.ts';
 import { reset } from '../seed.ts';
+import { createOrder, createProduct, createUser, PROVIDER_STATES } from '../services/factories.ts';
+import { ROLES } from '../domain/permissions.ts';
+import { Order, Product, UserOut, Currency, Status } from '../http.ts';
 
 const Flags = Type.Object({ flags: Type.Array(Type.Object({
   key: Type.String(), group: Type.String(), name: Type.String(), description: Type.String(), on: Type.Boolean(), perRequest: Type.Boolean(),
@@ -77,10 +81,70 @@ const lab: FastifyPluginAsyncTypebox = async (app) => {
     return readClock();
   });
 
+  const dataTags = ['Test data'];
+  const Made = Type.Object({
+    user: UserOut, email: Type.String(), password: Type.String(), token: Type.String({ description: 'Bearer token, valid one hour' }),
+    cookie: Type.Object({ name: Type.String(), value: Type.String() }, { description: 'Session cookie for a browser context' }), csrfToken: Type.String(),
+    totpSecret: Type.Union([Type.String(), Type.Null()]),
+  });
+
+  app.post('/users', { schema: {
+    tags: dataTags, summary: 'Make a user that only your test knows', description: 'The email is unique. Logs in at once: use the token for the API, or the cookie and csrfToken in a browser.',
+    body: Type.Object({ role: Type.Optional(Type.Enum([...ROLES])), name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })), confirmed: Type.Optional(Type.Boolean()), twoFactor: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
+    response: { 201: Made, '4xx': Err },
+  } }, async (req, reply) => reply.code(201).send(await createUser(req.body ?? {})));
+
+  app.post('/products', { schema: {
+    tags: dataTags, summary: 'Make a product that only your test uses', description: 'Its own stock means parallel tests never take each other\'s items.',
+    body: Type.Object({
+      name: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })), description: Type.Optional(Type.String({ maxLength: 2000 })), category: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
+      priceCents: Type.Optional(Type.Integer({ minimum: 1, maximum: 10_000_000 })), stock: Type.Optional(Type.Integer({ minimum: 0, maximum: 100_000 })),
+    }, { additionalProperties: false }),
+    response: { 201: Product, '4xx': Err },
+  } }, async (req, reply) => reply.code(201).send(await createProduct(req.body ?? {})));
+
+  app.post('/orders', { schema: {
+    tags: dataTags, summary: 'Write an order directly', description: 'No payment and no change to stock. Use it to set up order history, returns and invoices quickly.',
+    body: Type.Object({
+      userId: Type.Integer(), items: Type.Array(Type.Object({ productId: Type.Integer(), qty: Type.Integer({ minimum: 1, maximum: 99 }) }), { minItems: 1, maxItems: 50 }),
+      status: Type.Optional(Status), currency: Type.Optional(Currency), deliveredDaysAgo: Type.Optional(Type.Integer({ minimum: 0, maximum: 3650, description: 'For delivered orders' })),
+    }, { additionalProperties: false }),
+    response: { 201: Order, '4xx': Err },
+  } }, async (req, reply) => reply.code(201).send(await createOrder(req.body)));
+
+  app.post('/provider-states', { schema: {
+    tags: dataTags, summary: 'Set up a provider state for contract tests',
+    description: `For Pact provider verification. States: ${Object.keys(PROVIDER_STATES).map((s) => `"${s}"`).join(', ')}. The answer holds the ids the contract needs. Teardown does nothing; reset instead.`,
+    body: Type.Object({ state: Type.String(), params: Type.Optional(Type.Record(Type.String(), Type.Unknown())), action: Type.Optional(Type.Enum(['setup', 'teardown'])), consumer: Type.Optional(Type.String()) }),
+    response: { 200: Type.Record(Type.String(), Type.Unknown()), '4xx': Err },
+  } }, async (req) => {
+    const { state, params = {}, action = 'setup' } = req.body;
+    const setup = PROVIDER_STATES[state];
+    if (!setup) throw new HttpError(400, 'unknown_state', `Unknown provider state "${state}". Known: ${Object.keys(PROVIDER_STATES).join(', ')}.`);
+    return action === 'teardown' ? {} : setup(params);
+  });
+
+  const Faults = Type.Object({
+    down: Type.Boolean({ description: 'Refuse and close every connection' }),
+    latencyMs: Type.Integer({ minimum: 0, maximum: 30_000, description: 'Added to every answer' }), jitterMs: Type.Integer({ minimum: 0, maximum: 30_000, description: 'Random part of latencyMs' }),
+    stallMs: Type.Integer({ minimum: 0, maximum: 60_000, description: 'No data gets through, and connections close after this long. 0 is off.' }),
+  });
+  const Network = Type.Object(Object.fromEntries(TARGETS.map((t) => [t, Faults])));
+
+  app.get('/network', { schema: { tags: ['Lab'], summary: 'Network faults between the app and its services', response: { 200: Network, '4xx': Err } } }, async () => readFaults());
+
+  app.put('/network/:target', { schema: {
+    tags: ['Lab'], summary: 'Break the connection to the database or the payment provider',
+    description: 'Made by the toxiproxy container on real connections. Affects the whole app, including requests with X-Lab-Flags. The Lab reset clears it.',
+    params: Type.Object({ target: Type.Enum(TARGETS) }), body: Type.Partial(Faults, { additionalProperties: false }), response: { 200: Network, '4xx': Err },
+  } }, async (req) => setFaults(req.params.target as Target, req.body));
+
   app.post('/reset', { schema: {
     tags: ['Lab'], summary: 'Restore the seed data and turn all defects off', description: 'Ends every session.',
     response: { 200: Flags, '4xx': Err },
   } }, async () => {
+    // First, because the reset needs the database.
+    await clearFaults();
     await resetLab();
     await setClock(0);
     await reset();

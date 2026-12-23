@@ -1,0 +1,76 @@
+// Arabic, written right to left. Keys are the English text, as in i18n.ts.
+// shortcut: translated without a native speaker's review; have one check it before relying on the wording.
+export const AR: Record<string, string> = {
+  'Skip to content': 'انتقل إلى المحتوى', Shop: 'المتجر', Help: 'المساعدة', Orders: 'الطلبات', Admin: 'الإدارة', Cart: 'السلة',
+  'Log in': 'تسجيل الدخول', 'Log out': 'تسجيل الخروج', 'Sign up': 'إنشاء حساب', Language: 'اللغة', Currency: 'العملة', Home: 'الرئيسية',
+  Main: 'القائمة الرئيسية', Account: 'الحساب', Footer: 'التذييل', 'For testers': 'للمختبرين', Breadcrumb: 'مسار التنقل', Pages: 'الصفحات',
+  'Loading…': 'جارٍ التحميل…', 'Try again': 'حاول مرة أخرى', Previous: 'السابق', Next: 'التالي', 'Page {page} of {last}': 'الصفحة {page} من {last}',
+  'No reviews yet': 'لا توجد تقييمات بعد', '{value} out of 5': '{value} من ٥', 'Out of stock': 'نفد من المخزون', '{n} in stock': '{n} في المخزون',
+  'Log in first': 'سجّل الدخول أولًا', 'You need an account to see this page.': 'تحتاج إلى حساب لعرض هذه الصفحة.',
+  'Page not found': 'الصفحة غير موجودة', 'There is nothing at this address.': 'لا يوجد شيء على هذا العنوان.', 'Go to the shop': 'اذهب إلى المتجر',
+
+  'Tools and supplies for home and workshop': 'أدوات ومستلزمات للمنزل والورشة', 'Search products': 'ابحث عن المنتجات', Search: 'بحث',
+  Categories: 'الفئات', 'New in': 'وصل حديثًا', 'See all products': 'عرض كل المنتجات', Category: 'الفئة', 'All categories': 'كل الفئات',
+  'Hand tools': 'أدوات يدوية', Fixings: 'مثبتات', Paint: 'طلاء', Garden: 'الحديقة', Storage: 'التخزين',
+  'Sort by': 'ترتيب حسب', Featured: 'مميز', Name: 'الاسم', 'Price, low to high': 'السعر، من الأقل إلى الأعلى', 'Price, high to low': 'السعر، من الأعلى إلى الأقل', Newest: 'الأحدث',
+  'In stock only': 'المتوفر فقط', '{n} product': '{n} منتج', '{n} products': '{n} منتجات', Results: 'النتائج',
+  'Nothing matches these filters. Try a shorter search or another category.': 'لا شيء يطابق هذه الفلاتر. جرّب بحثًا أقصر أو فئة أخرى.',
+
+  Quantity: 'الكمية', 'Add to cart': 'أضف إلى السلة', 'In your cart.': 'في سلتك.', 'View cart': 'عرض السلة', Reviews: 'التقييمات',
+  Rating: 'التقييم', 'Your review': 'تقييمك', 'Post review': 'انشر التقييم', 'Log in to write a review.': 'سجّل الدخول لكتابة تقييم.',
+
+  'Your cart is empty.': 'سلتك فارغة.', Product: 'المنتج', Price: 'السعر', Total: 'الإجمالي', Remove: 'إزالة', 'Remove {name}': 'إزالة {name}',
+  'Quantity of {name}': 'كمية {name}', 'Check out': 'إتمام الشراء', Subtotal: 'المجموع الفرعي', Discount: 'الخصم', Delivery: 'التوصيل', Free: 'مجانًا',
+  Checkout: 'الدفع', Address: 'العنوان', Payment: 'الدفع', Review: 'المراجعة', 'Full name': 'الاسم الكامل', City: 'المدينة', Postcode: 'الرمز البريدي', 'Deliver to': 'التوصيل إلى',
+  Mainland: 'البر الرئيسي', Islands: 'الجزر', International: 'دولي', 'Continue to payment': 'تابع إلى الدفع', 'Continue to review': 'تابع إلى المراجعة',
+  'Payment is fake. Use 4242 4242 4242 4242 to pay, or 4000 0000 0000 0002 to be declined.': 'الدفع وهمي. استخدم 4242 4242 4242 4242 للدفع، أو 4000 0000 0000 0002 ليُرفض.',
+  'Card number': 'رقم البطاقة', Expiry: 'تاريخ الانتهاء', 'Security code': 'رمز الأمان', 'Discount code': 'رمز الخصم', 'Apply code': 'طبّق الرمز', 'Place order': 'أكّد الطلب',
+  'Deliver to {address}. Pay with the card ending {digits}.': 'التوصيل إلى {address}. الدفع بالبطاقة المنتهية بـ {digits}.', 'Back to {step}': 'العودة إلى {step}',
+  Order: 'الطلب', 'Order {id}': 'الطلب {id}', Date: 'التاريخ', Status: 'الحالة', paid: 'مدفوع', shipped: 'تم الشحن', delivered: 'تم التسليم', cancelled: 'ملغى',
+  'You have no orders yet.': 'ليس لديك طلبات بعد.', 'Placed {date}. Status:': 'تم الطلب في {date}. الحالة:', 'Delivery address': 'عنوان التوصيل',
+  'This page updates when the status changes.': 'تتحدث هذه الصفحة عندما تتغير الحالة.', 'Live updates are off. Reload to see changes.': 'التحديث المباشر متوقف. أعد تحميل الصفحة لرؤية التغييرات.',
+
+  Email: 'البريد الإلكتروني', Password: 'كلمة المرور', 'New password': 'كلمة مرور جديدة', 'At least 8 characters.': '8 أحرف على الأقل.', 'Two-factor code': 'رمز التحقق',
+  'Six digits from your authenticator app.': 'ستة أرقام من تطبيق المصادقة.', 'Forgot your password?': 'نسيت كلمة المرور؟', 'New here?': 'جديد هنا؟',
+  'Create account': 'أنشئ حسابًا', 'Check your email': 'تحقق من بريدك', 'We sent a confirmation link to {email}.': 'أرسلنا رابط تأكيد إلى {email}.',
+  'If that address has an account, we sent it a link.': 'إذا كان لهذا العنوان حساب، فقد أرسلنا إليه رابطًا.', 'Open the local inbox': 'افتح صندوق البريد المحلي',
+  'Confirm email': 'تأكيد البريد', 'Confirming…': 'جارٍ التأكيد…', 'Email confirmed': 'تم تأكيد البريد', 'You can log in now.': 'يمكنك تسجيل الدخول الآن.', 'Email not confirmed': 'البريد غير مؤكد',
+  'Reset your password': 'إعادة تعيين كلمة المرور', 'Email me a link': 'أرسل لي رابطًا', 'Choose a new password': 'اختر كلمة مرور جديدة', 'Save password': 'احفظ كلمة المرور', 'Password changed': 'تم تغيير كلمة المرور',
+  Save: 'حفظ', 'Saved.': 'تم الحفظ.', 'Two-factor login': 'الدخول بخطوتين', 'On. You need a code each time you log in.': 'مفعّل. تحتاج إلى رمز في كل مرة تسجل فيها الدخول.',
+  'Off. Turn it on to ask for a code from an authenticator app at login.': 'متوقف. فعّله لطلب رمز من تطبيق المصادقة عند الدخول.',
+  'Set up': 'إعداد', 'Turn on': 'تفعيل', 'Turn off': 'إيقاف', 'Add this key to your authenticator app, then enter the code it shows:': 'أضف هذا المفتاح إلى تطبيق المصادقة، ثم أدخل الرمز الذي يظهر:',
+
+  Support: 'الدعم', 'Write to us here. Answers appear on this page.': 'راسلنا هنا. تظهر الردود في هذه الصفحة.', Messages: 'الرسائل', Message: 'الرسالة', Send: 'إرسال',
+  'No messages yet.': 'لا توجد رسائل بعد.', 'Reconnecting…': 'جارٍ إعادة الاتصال…', 'Continue with Pretend ID': 'المتابعة باستخدام Pretend ID',
+  'The sign-in did not start in this browser. Try again.': 'لم يبدأ تسجيل الدخول في هذا المتصفح. حاول مرة أخرى.', 'Sign-in was cancelled.': 'تم إلغاء تسجيل الدخول.',
+  'The sign-in service gave no valid answer. Try again.': 'لم تُرجع خدمة الدخول ردًا صالحًا. حاول مرة أخرى.', "Your email address is not verified there, so we can't use it.": 'بريدك غير مؤكد هناك، لذلك لا يمكننا استخدامه.',
+  'This account uses two-factor login. Log in with your password.': 'يستخدم هذا الحساب الدخول بخطوتين. سجّل الدخول بكلمة المرور.',
+  'Discount codes': 'رموز الخصم', 'Separate several codes with commas.': 'افصل بين الرموز بفواصل.', 'Your items are held for {time}.': 'منتجاتك محجوزة لمدة {time}.',
+  'Your items are no longer held.': 'منتجاتك لم تعد محجوزة.', 'Hold them again': 'احجزها مرة أخرى', pending: 'قيد الانتظار', 'payment failed': 'فشل الدفع',
+  'Your bank has not answered yet. This can take a minute.': 'لم يرد مصرفك بعد. قد يستغرق ذلك دقيقة.', 'Your payment did not go through. The items are back in your cart.': 'لم يتم الدفع. عادت المنتجات إلى سلتك.',
+  'Paid back: {amount}': 'المبلغ المسترد: {amount}', Returns: 'المرتجعات', 'Ask to return': 'اطلب الإرجاع', Reason: 'السبب', 'Choose at least one item to return.': 'اختر منتجًا واحدًا على الأقل لإرجاعه.',
+  requested: 'مطلوب', approved: 'مقبول', rejected: 'مرفوض', 'Work offline': 'العمل دون اتصال', 'Your offline cart changes are saved.': 'تم حفظ تغييرات السلة التي أجريتها دون اتصال.',
+  'Offline changes waiting to be saved: {n}': 'تغييرات دون اتصال بانتظار الحفظ: {n}',
+  Suggestions: 'اقتراحات', 'Added {name} to your cart.': 'تمت إضافة {name} إلى سلتك.', 'Thank you for your review.': 'شكرًا على تقييمك.',
+  'Delivery slot': 'موعد التوصيل', 'Any time': 'أي وقت', '{n} left': 'متبقٍ {n}', 'UK time': 'بتوقيت المملكة المتحدة', 'Not for international delivery.': 'غير متاح للتوصيل الدولي.',
+  'Download invoice (PDF)': 'تنزيل الفاتورة (PDF)', 'Everything for your workshop, delivered': 'كل ما تحتاجه ورشتك، يصلك إلى الباب', 'Shop the range': 'تسوّق المجموعة',
+
+  'How do I pay?': 'كيف أدفع؟', 'By card at checkout. Payment is fake, and the checkout page lists the card numbers to use.': 'بالبطاقة عند الدفع. الدفع وهمي، وصفحة الدفع تذكر أرقام البطاقات المستخدمة.',
+  'What does delivery cost?': 'كم تكلفة التوصيل؟', 'It depends on where you live and what you spend. The cost is shown before you pay.': 'تعتمد على مكان سكنك وقيمة مشترياتك. تظهر التكلفة قبل الدفع.',
+  'Where is my order?': 'أين طلبي؟', 'Open Orders and choose the order. Its page updates by itself when the status changes.': 'افتح الطلبات واختر الطلب. تتحدث صفحته تلقائيًا عندما تتغير الحالة.',
+  'Can I cancel an order?': 'هل يمكنني إلغاء طلب؟', 'An admin can cancel an order until it ships. The items go back into stock.': 'يمكن للمسؤول إلغاء الطلب حتى يُشحن. تعود المنتجات إلى المخزون.',
+  'I did not get an email.': 'لم يصلني بريد.', 'Every email goes to the local inbox, linked at the bottom of each page.': 'كل الرسائل تذهب إلى صندوق البريد المحلي، ورابطه أسفل كل صفحة.',
+};
+
+/** Server messages by their error code. */
+export const AR_ERRORS: Record<string, string> = {
+  network: 'تعذّر الوصول إلى المتجر. تحقق من اتصالك وحاول مرة أخرى.', internal: 'حدث خطأ من جهتنا. حاول مرة أخرى.', unknown: 'حدث خطأ ما. حاول مرة أخرى.',
+  validation: 'يرجى التحقق من المدخلات.', invalid_credentials: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', email_not_confirmed: 'أكّد بريدك الإلكتروني أولًا. أرسلنا إليك رابطًا.',
+  email_taken: 'يوجد حساب بهذا البريد بالفعل.', too_many_attempts: 'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.', two_factor_required: 'أدخل الرمز المكوّن من ستة أرقام من تطبيق المصادقة.',
+  invalid_code: 'الرمز غير صحيح أو استُخدم من قبل.', invalid_link: 'انتهت صلاحية هذا الرابط أو استُخدم من قبل.', out_of_stock: 'الكمية المتوفرة غير كافية.', empty_cart: 'سلتك فارغة.',
+  card_declined: 'تم رفض بطاقتك.', discount_not_combinable: 'أحد هذه الرموز لا يمكن دمجه مع غيره.', discount_first_order: 'هذا الرمز للطلب الأول فقط.', too_many_codes: 'رموز خصم كثيرة.',
+  insufficient_funds: 'رصيد بطاقتك غير كافٍ.', return_closed: 'انتهت مدة الإرجاع.', not_delivered: 'يمكن الإرجاع بعد التسليم فقط.', too_many_returned: 'لا يمكنك إرجاع هذا العدد.',
+  slot_full: 'امتلأ هذا الموعد للتو. اختر موعدًا آخر.', invalid_slot: 'هذا الموعد غير متاح.', no_slots_abroad: 'مواعيد التوصيل متاحة داخل البلد فقط.', no_invoice: 'لا توجد فاتورة قبل الدفع.',
+  unknown_email: 'لا يوجد حساب بهذا البريد.', invalid_search: 'ابحث بالحروف والأرقام والمسافات فقط.',
+  invalid_discount: 'رمز الخصم هذا غير صالح.', discount_min_spend: 'قيمة طلبك أقل من الحد الأدنى لهذا الرمز.', not_found: 'هذا غير موجود.', csrf: 'انتهت صلاحية جلستك. أعد تحميل الصفحة.',
+};

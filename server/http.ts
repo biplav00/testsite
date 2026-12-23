@@ -87,6 +87,7 @@ const orderFields = {
   id: Type.Integer(), userId: Type.Integer(), status: Status, currency: Currency,
   subtotalCents: Type.Integer(), discountCents: Type.Integer(), deliveryCents: Type.Integer(), refundedCents: Type.Integer(),
   totalCents: Type.Integer(), discountCode: Type.Union([Type.String(), Type.Null()]), createdAt: time,
+  deliverySlot: Type.Union([time, Type.Null()], { description: 'Start of the two-hour delivery window, if one was chosen' }),
 };
 export const OrderSummary = Type.Object(orderFields);
 export const Address = Type.Object({
@@ -106,4 +107,4 @@ export const Order = Type.Object({
   })),
 });
 export const ORDER_COLUMNS = `id, user_id AS "userId", status, currency, delivery_cents AS "deliveryCents", refunded_cents AS "refundedCents", subtotal_cents AS "subtotalCents", discount_cents AS "discountCents",
-  total_cents AS "totalCents", discount_code AS "discountCode", created_at AS "createdAt"`;
+  total_cents AS "totalCents", discount_code AS "discountCode", created_at AS "createdAt", delivery_slot AS "deliverySlot"`;

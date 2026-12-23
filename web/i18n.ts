@@ -1,5 +1,7 @@
 // Keys are the English text. Anything missing here simply shows in English.
-export type Lang = 'en' | 'de';
+import { AR, AR_ERRORS } from './i18n-ar.ts';
+
+export type Lang = 'en' | 'de' | 'ar';
 export type Currency = 'USD' | 'EUR';
 
 const DE: Record<string, string> = {
@@ -53,6 +55,9 @@ const DE: Record<string, string> = {
   'Paid back: {amount}': 'Erstattet: {amount}', Returns: 'Rücksendungen', 'Ask to return': 'Rücksendung anfragen', Reason: 'Grund', 'Choose at least one item to return.': 'Wählen Sie mindestens einen Artikel aus.',
   requested: 'angefragt', approved: 'genehmigt', rejected: 'abgelehnt', 'Work offline': 'Offline nutzen', 'Your offline cart changes are saved.': 'Ihre Offline-Änderungen am Warenkorb sind gespeichert.',
   'Offline changes waiting to be saved: {n}': 'Offline-Änderungen, die noch gespeichert werden: {n}',
+  Suggestions: 'Vorschläge', 'Added {name} to your cart.': '{name} liegt im Warenkorb.', 'Thank you for your review.': 'Danke für Ihre Bewertung.',
+  'Delivery slot': 'Lieferzeitfenster', 'Any time': 'Beliebige Zeit', '{n} left': 'noch {n}', 'UK time': 'britische Zeit', 'Not for international delivery.': 'Nicht für internationale Lieferungen.',
+  'Download invoice (PDF)': 'Rechnung herunterladen (PDF)', 'Everything for your workshop, delivered': 'Alles für Ihre Werkstatt, direkt geliefert', 'Shop the range': 'Zum Sortiment',
 
   'How do I pay?': 'Wie bezahle ich?', 'By card at checkout. Payment is fake, and the checkout page lists the card numbers to use.': 'Mit Karte an der Kasse. Die Zahlung ist simuliert, und die Kasse nennt die passenden Kartennummern.',
   'What does delivery cost?': 'Was kostet die Lieferung?', 'It depends on where you live and what you spend. The cost is shown before you pay.': 'Das hängt von Wohnort und Bestellwert ab. Die Kosten sehen Sie vor dem Bezahlen.',
@@ -70,14 +75,17 @@ const DE_ERRORS: Record<string, string> = {
   invalid_link: 'Dieser Link ist abgelaufen oder wurde schon benutzt.', out_of_stock: 'Davon ist nicht genug auf Lager.', empty_cart: 'Ihr Warenkorb ist leer.', card_declined: 'Ihre Karte wurde abgelehnt.',
   discount_not_combinable: 'Einer dieser Codes lässt sich nicht kombinieren.', discount_first_order: 'Dieser Code gilt nur für die erste Bestellung.', too_many_codes: 'Zu viele Rabattcodes.', insufficient_funds: 'Ihre Karte ist nicht ausreichend gedeckt.',
   return_closed: 'Die Rückgabefrist ist abgelaufen.', not_delivered: 'Rücksendungen sind erst nach der Zustellung möglich.', too_many_returned: 'So viele können Sie nicht zurücksenden.',
+  slot_full: 'Dieses Lieferzeitfenster ist gerade voll geworden. Wählen Sie ein anderes.', invalid_slot: 'Dieses Lieferzeitfenster wird nicht angeboten.', no_slots_abroad: 'Lieferzeitfenster gibt es nur im Inland.',
+  no_invoice: 'Eine Rechnung gibt es erst nach der Zahlung.', unknown_email: 'Kein Konto nutzt diese E-Mail-Adresse.', invalid_search: 'Suchen Sie nur mit Buchstaben, Zahlen und Leerzeichen.',
   invalid_discount: 'Dieser Rabattcode ist ungültig.', discount_min_spend: 'Für diesen Rabattcode ist Ihr Bestellwert zu niedrig.', not_found: 'Das gibt es nicht.', csrf: 'Ihre Sitzung ist veraltet. Laden Sie die Seite neu.',
 };
 
 export function translate(lang: Lang, text: string, values: Record<string, string | number> = {}) {
-  const template = lang === 'de' ? DE[text] ?? text : text;
+  const template = (lang === 'de' ? DE[text] : lang === 'ar' ? AR[text] : undefined) ?? text;
   return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key]));
 }
 
 export function translateError(lang: Lang, error: Error & { code?: string }) {
-  return (lang === 'de' && error.code && DE_ERRORS[error.code]) || error.message;
+  const errors = lang === 'de' ? DE_ERRORS : lang === 'ar' ? AR_ERRORS : {};
+  return (error.code && errors[error.code]) || error.message;
 }

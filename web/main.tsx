@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
+import { assignVariants } from './experiments.ts';
 import { offlineOn, pendingChanges, setOffline, syncChanges } from './offline.ts';
+import { Toasts } from './toast.tsx';
 import type { Currency, Lang } from './i18n.ts';
 import { Field, NeedLogin, useTitle } from './components/ui.tsx';
 import { Account, Confirm, Forgot, Login, Reset, Signup } from './pages/account.tsx';
@@ -88,7 +90,7 @@ function Footer() {
         <nav aria-label={t('For testers')}><Link to="/lab">Lab</Link><Link to="/playground">Playground</Link><a href="/docs">API docs</a><a href="http://localhost:8025">Inbox</a><a href="http://localhost:9090/charges">Payments</a></nav>
         <div className="row">
           <OfflineSwitch />
-          <Field label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)} options={[['en', 'English'], ['de', 'Deutsch']]} />
+          <Field label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)} options={[['en', 'English'], ['de', 'Deutsch'], ['ar', 'العربية']]} />
           <Field label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} options={['USD', 'EUR']} />
         </div>
       </div>
@@ -122,6 +124,7 @@ function App() {
       {active > 0 && <p className="lab-note" data-testid="lab-note">{active} {active === 1 ? 'defect is' : 'defects are'} turned on in the <Link to="/lab">Lab</Link>.</p>}
       {mysteryLeft > 0 && <p className="lab-note" data-testid="mystery-note">{mysteryLeft} hidden {mysteryLeft === 1 ? 'defect is' : 'defects are'} active. <Link to="/lab">Lab</Link></p>}
       <OfflineSync />
+      <Toasts />
       {isOn('layout_shift') && <ShiftBanner />}
       <main id="main" tabIndex={-1}>
         <Routes>
@@ -164,4 +167,5 @@ function App() {
   );
 }
 
+assignVariants();
 createRoot(document.getElementById('root')!).render(<BrowserRouter><AppState><App /></AppState></BrowserRouter>);

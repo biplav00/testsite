@@ -1,19 +1,22 @@
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api, type Page, type Product } from '../api.ts';
-import { Field, Form, Loading, ProductGrid, useTitle } from '../components/ui.tsx';
+import { SearchBox } from '../components/search.tsx';
+import { Loading, ProductGrid, useTitle } from '../components/ui.tsx';
+import { variant } from '../experiments.ts';
 import { useApp, useLoad, useText } from '../state.tsx';
 
 export function Home() {
   useTitle('Home');
-  const navigate = useNavigate();
   const { currency } = useApp();
   const { t } = useText();
   const { data: categories } = useLoad(() => api<string[]>('/categories'), []);
   const { data, error, reload } = useLoad(() => api<Page<Product>>(`/products?pageSize=5&sort=newest&currency=${currency}`), [currency]);
   return (
     <>
-      <h1>{t('Tools and supplies for home and workshop')}</h1>
-      <Form action="Search" submit={async (v) => { navigate(`/shop?q=${encodeURIComponent(v.q)}`); }}><Field label="Search products" name="q" type="search" /></Form>
+      {variant('home_hero') === 'b'
+        ? <div className="hero" data-testid="hero-b"><h1>{t('Everything for your workshop, delivered')}</h1><Link className="button primary" to="/shop">{t('Shop the range')}</Link></div>
+        : <h1>{t('Tools and supplies for home and workshop')}</h1>}
+      <SearchBox />
       <section aria-labelledby="categories">
         <h2 id="categories">{t('Categories')}</h2>
         <ul className="categories">{categories?.map((c) => <li key={c}><Link className="button" to={`/shop?category=${encodeURIComponent(c)}`}>{t(c)}</Link></li>)}</ul>

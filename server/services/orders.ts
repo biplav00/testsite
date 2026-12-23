@@ -2,7 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { query, tx } from '../db.ts';
+import { nowMs } from '../clock.ts';
 import { canChange, type OrderStatus } from '../domain/order-status.ts';
+import { deliverySlots, SLOT_CAPACITY } from '../domain/slots.ts';
 import { convert, priceCart, type Currency, type Discount, type Region } from '../domain/pricing.ts';
 import { HttpError } from '../errors.ts';
 import { publishStatus } from '../events.ts';
@@ -91,10 +93,30 @@ async function takeStock(run: Run, userId: number, items: Line[]) {
   }
 }
 
+/** Slots count orders that are paid or may still be paid. */
+const SLOT_TAKEN = `delivery_slot IS NOT NULL AND status NOT IN ('payment_failed', 'cancelled')`;
+
+export async function readSlots() {
+  const slots = deliverySlots(nowMs(), isOn('slot_dst_bug'));
+  const taken = await query(`SELECT delivery_slot AS start, count(*)::int AS n FROM orders WHERE ${SLOT_TAKEN} AND delivery_slot >= $1 GROUP BY 1`, [slots[0]?.start ?? new Date().toISOString()]);
+  return slots.map((s) => ({ ...s, left: SLOT_CAPACITY - (taken.find((t) => t.start === s.start)?.n ?? 0) }));
+}
+
+async function bookSlot(run: Run, requested: string, region: Region) {
+  if (region === 'international') throw new HttpError(400, 'no_slots_abroad', 'Delivery slots are only for the mainland and the islands.');
+  const start = new Date(requested).toISOString();
+  if (!deliverySlots(nowMs(), isOn('slot_dst_bug')).some((s) => s.start === start)) throw new HttpError(400, 'invalid_slot', 'This delivery slot is not offered. Choose another.');
+  // Orders for one slot wait for each other, so the last place can't be sold twice.
+  await run('SELECT pg_advisory_xact_lock(hashtext($1))', [`slot:${start}`]);
+  const [{ n }] = await run(`SELECT count(*)::int AS n FROM orders WHERE ${SLOT_TAKEN} AND delivery_slot = $1`, [start]);
+  if (n >= SLOT_CAPACITY) throw new HttpError(409, 'slot_full', 'This delivery slot has just filled up. Choose another.');
+  return start;
+}
+
 /** Orders whose payment call is still running, so settlePending() leaves them alone. */
 const inFlight = new Set<number>();
 
-export async function placeOrder(userId: number, input: { address: Address; cardNumber: string; currency: Currency; discountCode?: string[]; idempotencyKey?: string }) {
+export async function placeOrder(userId: number, input: { address: Address; cardNumber: string; currency: Currency; discountCode?: string[]; idempotencyKey?: string; deliverySlot?: string }) {
   const { address, cardNumber, currency, discountCode } = input;
   const pricing = { currency, region: address.region, discountCode };
   const duplicates = isOn('duplicate_order');
@@ -116,10 +138,11 @@ export async function placeOrder(userId: number, input: { address: Address; card
     }
     const cart = earlyCart ?? await readCart(userId, pricing, run);
     if (!cart.items.length) throw new HttpError(409, 'empty_cart', 'Your cart is empty.');
+    const slot = input.deliverySlot ? await bookSlot(run, input.deliverySlot, address.region) : null;
     await takeStock(run, userId, cart.items);
-    const [order] = await run(`INSERT INTO orders (user_id, currency, subtotal_cents, discount_cents, delivery_cents, total_cents, discount_code, address, idempotency_key, payment_ref)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [userId, currency, cart.subtotalCents, cart.discountCents, cart.deliveryCents, cart.totalCents, cart.discountCodes.join(',') || null, JSON.stringify(address), key, reference]);
+    const [order] = await run(`INSERT INTO orders (user_id, currency, subtotal_cents, discount_cents, delivery_cents, total_cents, discount_code, address, idempotency_key, payment_ref, delivery_slot)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [userId, currency, cart.subtotalCents, cart.discountCents, cart.deliveryCents, cart.totalCents, cart.discountCodes.join(',') || null, JSON.stringify(address), key, reference, slot]);
     for (const i of cart.items) {
       await run('INSERT INTO order_items (order_id, product_id, name, price_cents, qty) VALUES ($1, $2, $3, $4, $5)', [order.id, i.productId, i.name, i.priceCents, i.qty]);
     }

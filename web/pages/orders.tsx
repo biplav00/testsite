@@ -4,7 +4,7 @@ import { api, type ApiError, type Cart, type FullOrder, type Order, type Page } 
 import { Breadcrumbs, Field, Form, Loading, Pager, useTitle } from '../components/ui.tsx';
 import { useLive } from '../live.ts';
 import { offlineOn, pendingChanges, queueChange, withPending } from '../offline.ts';
-import { useApp, useLoad, useText } from '../state.tsx';
+import { LOCALES, useApp, useLoad, useText } from '../state.tsx';
 
 type Priced = Pick<Cart, 'currency' | 'subtotalCents' | 'discountCents' | 'deliveryCents' | 'totalCents'>;
 function Totals({ cart, delivery = true }: { cart: Priced; delivery?: boolean }) {
@@ -72,6 +72,17 @@ export function CartPage() {
 
 const STEPS = ['Address', 'Payment', 'Review'];
 const REGIONS: [string, string][] = [['mainland', 'Mainland'], ['islands', 'Islands'], ['international', 'International']];
+/** Slots are in UK time. The defect formats them in the browser's own time zone but still says UK time. */
+function useSlotText() {
+  const { isOn } = useApp();
+  const { t, lang } = useText();
+  const zone = isOn('slot_timezone_bug') ? {} : { timeZone: 'Europe/London' };
+  const locale = LOCALES[lang];
+  const day = new Intl.DateTimeFormat(locale, { ...zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const hour = new Intl.DateTimeFormat(locale, { ...zone, hour: '2-digit', minute: '2-digit' });
+  return (start: string, end: string) => `${day.format(new Date(start))}–${hour.format(new Date(end))} ${t('UK time')}`;
+}
+
 const splitCodes = (text: string) => text.split(',').map((c) => c.trim()).filter(Boolean);
 
 /** One page per step, at /checkout/address, /checkout/payment and /checkout/review. */
@@ -89,6 +100,8 @@ export function Checkout() {
   const priced = (code: string) => `/cart?currency=${currency}&region=${address.region}${splitCodes(code).map((c) => `&discountCode=${encodeURIComponent(c)}`).join('')}`;
   const { data: cart, error, setData, reload } = useLoad(() => api<Cart>(priced(discountCode)), [currency, address.region]);
   const heading = useRef<HTMLHeadingElement>(null);
+  const slots = useLoad(() => api<{ start: string; end: string; left: number }[]>('/delivery/slots'), []);
+  const slotText = useSlotText();
   useTitle(STEPS[step] ?? 'Checkout');
   useEffect(() => { if (step > 0) heading.current?.focus(); }, [step]);
   // Card details stay in memory only, so a reload or a direct link starts again at the first unfinished step.
@@ -110,6 +123,8 @@ export function Checkout() {
         <Field label="City" name="city" autoComplete="address-level2" defaultValue={address.city} required maxLength={100} />
         <Field label="Postcode" name="postcode" autoComplete="postal-code" defaultValue={address.postcode} required minLength={3} maxLength={12} />
         <Field label="Deliver to" name="region" defaultValue={address.region} options={REGIONS} />
+        <Field label="Delivery slot" name="slot" defaultValue={address.slot ?? ''} hint="Not for international delivery."
+          options={[['', 'Any time'], ...(slots.data ?? []).filter((s) => s.left > 0).map((s): [string, string] => [s.start, `${slotText(s.start, s.end)} (${t('{n} left', { n: s.left })})`])]} />
       </Form>}
       {step === 1 && <Form key="payment" action="Continue to review" submit={async (v) => { setPayment({ ...v, cardNumber: v.cardNumber.replaceAll(' ', '') }); setStep(2); }}>
         <p>{t('Payment is fake. Use 4242 4242 4242 4242 to pay, or 4000 0000 0000 0002 to be declined.')}</p>
@@ -119,6 +134,7 @@ export function Checkout() {
       </Form>}
       {step === 2 && <>
         <p>{t('Deliver to {address}. Pay with the card ending {digits}.', { address: [address.name, address.line1, address.city, address.postcode].join(', '), digits: payment.cardNumber.slice(-4) })}</p>
+        {address.slot && <p data-testid="review-slot">{t('Delivery slot')}: {slotText(address.slot, new Date(Date.parse(address.slot) + 7200e3).toISOString())}</p>}
         <ul>{cart.items.map((i) => <li key={i.productId}>{i.qty} × {i.name}, {money(i.priceCents * i.qty, cart.currency)}</li>)}</ul>
         <Form action="Apply code" submit={async (v) => {
           setData(await api<Cart>(priced(v.code)));
@@ -127,7 +143,8 @@ export function Checkout() {
         <Totals cart={cart} />
         <Form action="Place order" allowRepeat={isOn('duplicate_order')} submit={async () => {
           try {
-            const order = await api<FullOrder>('/orders', 'POST', { address, payment, currency, discountCode: splitCodes(discountCode) }, { 'idempotency-key': key });
+            const { slot, ...where } = address;
+            const order = await api<FullOrder>('/orders', 'POST', { address: where, payment, currency, discountCode: splitCodes(discountCode), ...(slot ? { deliverySlot: slot } : {}) }, { 'idempotency-key': key });
             void refreshCart();
             navigate(`/orders/${order.id}`, { state: { placed: true } });
           } catch (e) {
@@ -194,6 +211,7 @@ export function Orders() {
 export function OrderPage() {
   const { id } = useParams();
   const { t, money, day } = useText();
+  const slotText = useSlotText();
   useTitle(t('Order {id}', { id: id! }));
   const { data: order, error, setData, reload } = useLoad(() => api<FullOrder>(`/orders/${id}`), [id]);
   const live = useLive((e) => { if (e.type === 'order.status' && e.orderId === Number(id)) setData((o) => o && { ...o, status: e.status }); });
@@ -211,7 +229,9 @@ export function OrderPage() {
       {order.status === 'payment_failed' && <p>{t('Your payment did not go through. The items are back in your cart.')}</p>}
       {order.refundedCents > 0 && <p>{t('Paid back: {amount}', { amount: money(order.refundedCents, order.currency) })}</p>}
       <Returns order={order} reload={reload} />
+      {!['pending', 'payment_failed'].includes(order.status) && <p><a href={`/api/orders/${order.id}/invoice.pdf`} download>{t('Download invoice (PDF)')}</a></p>}
       <h2>{t('Delivery address')}</h2>
+      {order.deliverySlot && <p data-testid="delivery-slot">{t('Delivery slot')}: {slotText(order.deliverySlot, new Date(Date.parse(order.deliverySlot) + 7200e3).toISOString())}</p>}
       <address>{order.address.name}<br />{order.address.line1}<br />{order.address.city}<br />{order.address.postcode}</address>
     </>
   );

@@ -2,11 +2,14 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import { labQuery, query, queryPage } from '../db.ts';
 import { isOn, leak } from '../flags.ts';
+import { readSlots } from '../services/orders.ts';
 import { convert, RATE_PERCENT, type Currency as CurrencyCode } from '../domain/pricing.ts';
 import { HttpError } from '../errors.ts';
-import { Currency, Err, guarded, Id, Page, Paging, Product, requireUser, Review } from '../http.ts';
+import { Currency, Err, guarded, Id, Page, Paging, Product, requireUser, Review, sleep } from '../http.ts';
 
 export const PRODUCT_COLUMNS = `id, sku, name, description, category, price_cents AS "priceCents", stock, created_at AS "createdAt"`;
+/** The last characters searched for. Text that almost matches backtracks for 1 to 7 seconds on the app's one CPU. */
+const REDOS_LENGTH = 28;
 const SORTS = { featured: 'id', name: 'name, id', price_asc: 'price_cents, id', price_desc: 'price_cents DESC, id', newest: 'created_at DESC, id' };
 const RATINGS = `SELECT product_id AS id, avg(rating)::float AS rating, count(*)::int AS "reviewCount" FROM reviews`;
 
@@ -46,7 +49,10 @@ const products: FastifyPluginAsyncTypebox = async (app) => {
     }),
     response: { 200: Page(Product), '4xx': Err },
   } }, async (req) => {
-    const { q, category, minPriceCents, maxPriceCents, inStock, sort, currency, page, pageSize } = req.query;
+    const { q } = req.query;
+    // The defect's own input check. Nested repeats backtrack for a long time on text that almost matches.
+    if (q && isOn('redos') && !/^(\w+\s?)*$/.test(q.slice(-REDOS_LENGTH))) throw new HttpError(400, 'invalid_search', 'Search with letters, numbers and spaces only.');
+    const { category, minPriceCents, maxPriceCents, inStock, sort, currency, page, pageSize } = req.query;
     const params: unknown[] = [];
     // Compared in the currency the shopper sees. Must round like convert().
     const shownPrice = `round(price_cents * ${RATE_PERCENT[currency]} / 100.0)`;
@@ -67,6 +73,23 @@ const products: FastifyPluginAsyncTypebox = async (app) => {
     const result = await queryPage(PRODUCT_COLUMNS, `products WHERE ${where.join(' AND ')}`, SORTS[sort], params, req.query, start);
     return { ...result, items: await present(result.items, currency) };
   });
+
+  app.get('/products/suggest', { schema: {
+    tags, summary: 'Product names for what is typed so far', description: 'At most 8, names that start with the text first.',
+    querystring: Type.Object({ q: Type.String({ minLength: 1, maxLength: 100 }) }), response: { 200: Type.Array(Type.Object({ id: Type.Integer(), name: Type.String() })), '4xx': Err },
+  } }, async (req) => {
+    const { q } = req.query;
+    // Each extra letter answers 0.25 s sooner, so at normal typing speed older answers arrive after newer ones.
+    if (isOn('stale_suggestions')) await sleep(Math.max(0, 1500 - q.length * 250));
+    const text = q.replace(/[\\%_]/g, '\\$&');
+    return query(`SELECT id, name FROM products WHERE name ILIKE $1 ORDER BY name ILIKE $2 DESC, name, id LIMIT 8`, [`%${text}%`, `${text}%`]);
+  });
+
+  app.get('/delivery/slots', { schema: {
+    tags: ['Orders'], summary: 'Delivery windows for the next week',
+    description: 'Two hours each, in UK time (Europe/London), Monday to Saturday. Next-day slots close at 18:00 UK time. Each slot takes 3 orders. Not for international delivery.',
+    response: { 200: Type.Array(Type.Object({ start: Type.String({ format: 'date-time' }), end: Type.String({ format: 'date-time' }), left: Type.Integer() })) },
+  } }, async () => readSlots());
 
   app.get('/categories', { schema: { tags, summary: 'List categories', response: { 200: Type.Array(Type.String()) } } },
     async () => (await query('SELECT DISTINCT category FROM products ORDER BY 1')).map((r) => r.category));
