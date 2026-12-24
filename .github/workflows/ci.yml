@@ -32,7 +32,8 @@ jobs:
 
   start:
     name: Starts from a clean checkout
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    needs: pick-ui-tests
+    if: ${{ !startsWith(github.head_ref, 'release-please--') && needs.pick-ui-tests.outputs.suite != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
