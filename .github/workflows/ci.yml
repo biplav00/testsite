@@ -30,24 +30,6 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev
 
-  start:
-    name: Starts from a clean checkout
-    needs: pick-ui-tests
-    if: ${{ !startsWith(github.head_ref, 'release-please--') && needs.pick-ui-tests.outputs.suite != 'none' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker compose up --build --wait
-      - name: Shop and API answer
-        run: |
-          curl -fsS http://localhost:8080/health
-          curl -fsS "http://localhost:8080/api/products?pageSize=1" | grep -q '"total":1002'
-          curl -fsS http://localhost:9090/health
-          curl -fsS http://localhost:8080/ | grep -q 'id="root"'
-      - if: failure()
-        run: docker compose logs
-
   pick-ui-tests:
     name: Pick UI tests
     runs-on: ubuntu-latest
@@ -91,6 +73,12 @@ jobs:
           wait $tests
           wait $pull
           docker compose up --wait
+      - name: Shop and API answer
+        run: |
+          curl -fsS http://localhost:8080/health
+          curl -fsS "http://localhost:8080/api/products?pageSize=1" | grep -q '"total":1002'
+          curl -fsS http://localhost:9090/health
+          curl -fsS http://localhost:8080/ | grep -q 'id="root"'
       - name: Run the tests
         env:
           SUITE: ${{ needs.pick-ui-tests.outputs.suite }}
