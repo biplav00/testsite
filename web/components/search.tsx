@@ -42,7 +42,7 @@ export function SearchBox() {
     setActive((a) => (e.key === 'ArrowDown' ? Math.min(items.length - 1, a + 1) : Math.max(-1, a - 1)));
   }
   return (
-    <form role="search" onSubmit={(e) => { e.preventDefault(); if (shown && active >= 0) choose(items[active]); else navigate(`/shop?q=${encodeURIComponent(text)}`); }}>
+    <form role="search" className="inline" onSubmit={(e) => { e.preventDefault(); if (shown && active >= 0) choose(items[active]); else navigate(`/shop?q=${encodeURIComponent(text)}`); }}>
       <div className="field combo">
         <label htmlFor={id}>{t('Search products')}</label>
         <input id={id} type="search" role="combobox" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}

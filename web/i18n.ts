@@ -23,7 +23,7 @@ const DE: Record<string, string> = {
   Quantity: 'Menge', 'Add to cart': 'In den Warenkorb', 'In your cart.': 'Im Warenkorb.', 'View cart': 'Warenkorb ansehen', Reviews: 'Bewertungen',
   Rating: 'Bewertung', 'Your review': 'Ihre Bewertung', 'Post review': 'Bewertung senden', 'Log in to write a review.': 'Melden Sie sich an, um eine Bewertung zu schreiben.',
 
-  'Your cart is empty.': 'Ihr Warenkorb ist leer.', Product: 'Produkt', Price: 'Preis', Total: 'Gesamt', Remove: 'Entfernen', 'Remove {name}': '{name} entfernen',
+  Menu: 'Menü', 'Order summary': 'Bestellübersicht', 'Your cart is empty.': 'Ihr Warenkorb ist leer.', Product: 'Produkt', Price: 'Preis', Total: 'Gesamt', Remove: 'Entfernen', 'Remove {name}': '{name} entfernen',
   'Quantity of {name}': 'Menge von {name}', 'Check out': 'Zur Kasse', Subtotal: 'Zwischensumme', Discount: 'Rabatt', Delivery: 'Lieferung', Free: 'Kostenlos',
   Checkout: 'Kasse', Address: 'Adresse', Payment: 'Zahlung', Review: 'Prüfen', 'Full name': 'Vollständiger Name', City: 'Stadt', Postcode: 'Postleitzahl', 'Deliver to': 'Liefergebiet',
   Mainland: 'Festland', Islands: 'Inseln', International: 'International', 'Continue to payment': 'Weiter zur Zahlung', 'Continue to review': 'Weiter zur Prüfung',

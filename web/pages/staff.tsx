@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, type Page, type Return, type User } from '../api.ts';
 import { Chat } from '../components/chat.tsx';
-import { Breadcrumbs, Field, Form, Loading, Pager, useTitle } from '../components/ui.tsx';
+import { Breadcrumbs, Field, Form, Loading, Pager, Status, useTitle } from '../components/ui.tsx';
 import { useLive } from '../live.ts';
 import { useApp, useLoad, useText } from '../state.tsx';
 
@@ -24,9 +24,9 @@ export function AdminReturns() {
           <thead><tr>{['Return', 'Order', 'Date', 'Items', 'Reason', 'Status', 'Decision'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{data.items.map((r) => (
             <tr key={r.id} data-testid="return-row">
-              <td>{r.id}</td><td><Link to={`/orders/${r.orderId}`}>Order {r.orderId}</Link></td><td>{day(r.createdAt)}</td>
-              <td>{r.items.map((i) => `${i.qty} × ${i.name}`).join('; ')}</td><td>{r.reason}</td>
-              <td>{r.status}{r.refundCents !== null && `, ${money(r.refundCents, r.currency)}`}</td>
+              <td data-label="Return">{r.id}</td><td data-label="Order"><Link to={`/orders/${r.orderId}`}>Order {r.orderId}</Link></td><td data-label="Date">{day(r.createdAt)}</td>
+              <td data-label="Items">{r.items.map((i) => `${i.qty} × ${i.name}`).join('; ')}</td><td data-label="Reason">{r.reason}</td>
+              <td data-label="Status"><Status status={r.status} />{r.refundCents !== null && `, ${money(r.refundCents, r.currency)}`}</td>
               <td>{r.status === 'requested' && <span className="row">{['approved', 'rejected'].map((s) => (
                 <button key={s} aria-label={`${s === 'approved' ? 'Approve' : 'Reject'} return ${r.id}`} onClick={async () => {
                   setProblem('');
@@ -76,13 +76,13 @@ export function AdminUsers() {
   return (
     <>
       <h1>Users</h1>
-      <Form action="Search" submit={async (v) => { setQ(v.q); setPage(1); }}><Field label="Search users" name="q" type="search" /></Form>
+      <Form className="inline" action="Search" submit={async (v) => { setQ(v.q); setPage(1); }}><Field label="Search users" name="q" type="search" /></Form>
       <p role="status">{message}</p>
       {!data ? <Loading error={error} retry={reload} /> : <>
         <div className="scroll"><table>
           <thead><tr>{['Name', 'Email', 'Role'].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{data.items.map((u) => (
-            <tr key={u.id} data-testid="user-row"><td>{u.name}</td><td>{u.email}</td><td>{u.id === me!.id ? `${u.role} (you)` : (
+            <tr key={u.id} data-testid="user-row"><td>{u.name}</td><td data-label="Email">{u.email}</td><td data-label="Role">{u.id === me!.id ? `${u.role} (you)` : (
               <select aria-label={`Role of ${u.email}`} value={u.role} onChange={async (e) => {
                 const role = e.target.value;
                 await api(`/admin/users/${u.id}`, 'PATCH', { role }).then(() => setMessage(`${u.name} is now ${role}.`), (err) => setMessage(err.message));
