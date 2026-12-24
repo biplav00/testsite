@@ -36,6 +36,7 @@ services:
       timeout: 3s
       retries: 5
       start_period: 30s
+      start_interval: 1s
 
   # Pretend outside services: a payment provider and a sign-in provider.
   fakes:
