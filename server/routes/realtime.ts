@@ -10,21 +10,33 @@ import { settle } from '../services/orders.ts';
 import { Empty, Err, requireSameOrigin, requireUser } from '../http.ts';
 
 const realtime: FastifyPluginAsyncTypebox = async (app) => {
-  app.get('/ws', {
-    websocket: true,
-    schema: { hide: true },
+  // With `websocket: true` the plugin would hide this route from the API docs.
+  app.route({
+    method: 'GET', url: '/ws',
+    config: { login: true },
+    schema: {
+      tags: ['Realtime'], summary: 'Live events (WebSocket)',
+      description: `Connect with ws://, not a normal GET, so "Try it out" can't open it. Browsers must connect from the shop's own address. The server sends JSON messages and ignores anything it receives:
+
+- \`{"type": "connected"}\` once, when the connection is ready
+- \`{"type": "order.status", "orderId": 1, "userId": 4, "status": "shipped"}\` to the owner of the order
+- \`{"type": "chat.message", "message": {…}}\` to the customer in the chat and to staff who answer chats. The message has the same fields as in GET /api/support/messages.`,
+      response: { 101: Type.Null({ description: 'Switched to WebSocket' }), '4xx': Err },
+    },
     preValidation: async (req, reply) => {
       // Browsers send cookies on cross-site WebSockets, so another site could otherwise listen in.
       requireSameOrigin(req);
       await requireUser(req, reply);
     },
-  }, (socket, req) => {
-    const user = req.user!;
-    const send: Parameters<typeof events.on<'live'>>[1] = (event, mayReceive) => { if (mayReceive(user)) socket.send(JSON.stringify(event)); };
-    events.on('live', send);
-    socket.on('close', () => events.off('live', send));
-    socket.on('error', () => socket.terminate());
-    socket.send(JSON.stringify({ type: 'connected' }));
+    handler: async () => { throw new HttpError(404, 'not_found', 'Connect with a WebSocket.'); },
+    wsHandler: (socket, req) => {
+      const user = req.user!;
+      const send: Parameters<typeof events.on<'live'>>[1] = (event, mayReceive) => { if (mayReceive(user)) socket.send(JSON.stringify(event)); };
+      events.on('live', send);
+      socket.on('close', () => events.off('live', send));
+      socket.on('error', () => socket.terminate());
+      socket.send(JSON.stringify({ type: 'connected' }));
+    },
   });
 
   // The signature covers the exact bytes sent, so this route needs the raw body.
