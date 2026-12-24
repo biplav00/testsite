@@ -70,11 +70,41 @@ jobs:
             .github/scripts/pick-ui-tests.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
           fi
 
+  # One job on purpose: main requires a check with exactly this name.
   ui-tests:
-    name: UI tests
+    name: UI tests / UI tests
     needs: pick-ui-tests
-    uses: biplav00/fernhill-ui-tests/.github/workflows/ui-tests.yml@main
-    with:
-      suite: ${{ needs.pick-ui-tests.outputs.suite }}
-      areas: ${{ needs.pick-ui-tests.outputs.areas }}
-      shop-ref: ${{ github.sha }}
+    if: ${{ needs.pick-ui-tests.outputs.suite != 'none' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TESTS: ghcr.io/biplav00/fernhill-ui-tests:latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the shop and pull the tests
+        run: |
+          docker pull --quiet "$TESTS" &
+          tests=$!
+          docker compose pull --quiet --ignore-buildable &
+          pull=$!
+          docker compose build
+          wait $tests
+          wait $pull
+          docker compose up --wait
+      - name: Run the tests
+        env:
+          SUITE: ${{ needs.pick-ui-tests.outputs.suite }}
+          AREAS: ${{ needs.pick-ui-tests.outputs.areas }}
+        run: |
+          grep='.*'
+          if [[ $SUITE == sanity ]]; then grep="@smoke|@(${AREAS//,/|})\b"; fi
+          docker run --rm --network host --ipc=host -v "$PWD/playwright-report:/tests/playwright-report" "$TESTS" --grep "$grep"
+      - if: failure()
+        run: docker compose logs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
