@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/biplav00/testsite/compare/v1.1.0...v1.2.0) (2026-12-24)
+
+
+### Features
+
+* **web:** polish shop design and phone layouts ([#8](https://github.com/biplav00/testsite/issues/8)) ([dd4c1da](https://github.com/biplav00/testsite/commit/dd4c1da4483ae81b9e455c95b7d694f6a743b99b))
+
 ## [1.1.0](https://github.com/biplav00/testsite/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
