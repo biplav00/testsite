@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Picks the UI test suite for the changed files, read from stdin, one per line.
 # Prints "suite=" and "areas=" lines for GITHUB_OUTPUT. The areas are tags in biplav00/fernhill-ui-tests.
-# A file that is not listed runs every test, so new or shared code is never missed.
+# Docs and unit tests need no UI tests. A file that is not listed runs every test, so new or shared code is never missed.
 set -euo pipefail
 
-suite=smoke
+suite=none
 areas=
 while IFS= read -r file; do
   case $file in
