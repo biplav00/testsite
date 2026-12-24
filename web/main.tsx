@@ -23,21 +23,25 @@ function Header() {
   const { user, cartCount, isOn, signOut } = useApp();
   const { t } = useText();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
   const order = (n: number) => (isOn('focus_order') ? { tabIndex: 10 - n } : {});
   return (
     <header>
       <a className="skip" href="#main">{t('Skip to content')}</a>
-      <div className="bar">
+      <div className={open ? 'bar open' : 'bar'}>
         <Link className="brand" to="/">Fernhill Hardware</Link>
-        <nav aria-label={t('Main')}>
+        <button className="link menu-toggle" aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen(!open)}>{t('Menu')}</button>
+        <nav id="main-nav" className="main-nav" aria-label={t('Main')}>
           <NavLink to="/shop" {...order(1)}>{t('Shop')}</NavLink>
           {user && <NavLink to="/orders" {...order(2)}>{t('Orders')}</NavLink>}
           {user && user.role !== 'customer' && <NavLink to="/admin" {...order(3)}>{t('Admin')}</NavLink>}
           <NavLink to="/help" {...order(4)}>{t('Help')}</NavLink>
           {user && <NavLink to="/support" {...order(5)}>{t('Support')}</NavLink>}
         </nav>
-        <nav aria-label={t('Account')}>
-          <NavLink to="/cart" {...order(5)}>{t('Cart')} (<span data-testid="cart-count">{cartCount}</span>)</NavLink>
+        <nav className="account-nav" aria-label={t('Account')}>
+          <NavLink className="cart-link" to="/cart" {...order(5)}>{t('Cart')} (<span data-testid="cart-count">{cartCount}</span>)</NavLink>
           {user ? <>
             <NavLink to="/account">{user.name}</NavLink>
             <button className="link" onClick={async () => { await api('/auth/logout', 'POST').catch(() => {}); signOut(); navigate('/'); }}>{t('Log out')}</button>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { api, type ApiError, type Cart, type FullOrder, type Order, type Page } from '../api.ts';
-import { Breadcrumbs, Field, Form, Loading, Pager, useTitle } from '../components/ui.tsx';
+import { Breadcrumbs, Field, Form, Loading, Pager, ProductImage, Status, useTitle } from '../components/ui.tsx';
 import { useLive } from '../live.ts';
 import { offlineOn, pendingChanges, queueChange, withPending } from '../offline.ts';
 import { LOCALES, useApp, useLoad, useText } from '../state.tsx';
@@ -19,6 +19,11 @@ function Totals({ cart, delivery = true }: { cart: Priced; delivery?: boolean })
       <dt>{t('Total')}</dt><dd data-testid="total"><strong>{money(total, cart.currency)}</strong></dd>
     </dl>
   );
+}
+
+function Summary({ children }: { children: React.ReactNode }) {
+  const { t } = useText();
+  return <section className="summary" aria-labelledby="summary"><h2 id="summary">{t('Order summary')}</h2>{children}</section>;
 }
 
 export function CartPage() {
@@ -50,22 +55,26 @@ export function CartPage() {
       <h1>{t('Cart')}</h1>
       {waiting > 0 && <p role="status" data-testid="offline-waiting">{t('Offline changes waiting to be saved: {n}', { n: waiting })}</p>}
       {problem && <p role="alert" className="error">{errorText(problem)}</p>}
+      <div className="split">
       <div className="scroll"><table>
         <thead><tr>{['Product', 'Price', 'Quantity', 'Total', 'Remove'].map((h) => <th scope="col" key={h}>{t(h)}</th>)}</tr></thead>
         <tbody>{cart.items.map((i) => (
           <tr key={i.productId}>
-            <td><Link to={`/products/${i.productId}`}>{i.name}</Link></td>
-            <td className="num">{money(i.priceCents, cart.currency)}</td>
-            <td><select aria-label={t('Quantity of {name}', { name: i.name })} value={i.qty} onChange={(e) => change(i.productId, Number(e.target.value))}>
+            <td><Link className="item" to={`/products/${i.productId}`}><ProductImage id={i.productId} name="" />{i.name}</Link></td>
+            <td className="num" data-label={t('Price')}>{money(i.priceCents, cart.currency)}</td>
+            <td data-label={t('Quantity')}><select aria-label={t('Quantity of {name}', { name: i.name })} value={i.qty} onChange={(e) => change(i.productId, Number(e.target.value))}>
               {[...new Set([...Array.from({ length: Math.min(10, i.stock) }, (_, n) => n + 1), i.qty])].map((n) => <option key={n}>{n}</option>)}
             </select></td>
-            <td className="num">{money(i.priceCents * i.qty, cart.currency)}</td>
+            <td className="num" data-label={t('Total')}>{money(i.priceCents * i.qty, cart.currency)}</td>
             <td><button aria-label={t('Remove {name}', { name: i.name })} onClick={() => change(i.productId, null)}>{t('Remove')}</button></td>
           </tr>
         ))}</tbody>
       </table></div>
-      <Totals cart={cart} delivery={false} />
-      <Link className="button primary" to="/checkout">{t('Check out')}</Link>
+      <Summary>
+        <Totals cart={cart} delivery={false} />
+        <Link className="button primary" to="/checkout">{t('Check out')}</Link>
+      </Summary>
+      </div>
     </>
   );
 }
@@ -116,44 +125,51 @@ export function Checkout() {
       <h1>{t('Checkout')}</h1>
       <Hold />
       <ol className="steps">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined}>{t(s)}</li>)}</ol>
-      <h2 ref={heading} tabIndex={-1}>{t(STEPS[step])}</h2>
-      {step === 0 && <Form key="address" action="Continue to payment" submit={async (v) => { setAddress(v); setStep(1); }}>
-        <Field label="Full name" name="name" autoComplete="name" defaultValue={address.name} required maxLength={100} />
-        <Field label="Address" name="line1" autoComplete="address-line1" defaultValue={address.line1} required maxLength={200} />
-        <Field label="City" name="city" autoComplete="address-level2" defaultValue={address.city} required maxLength={100} />
-        <Field label="Postcode" name="postcode" autoComplete="postal-code" defaultValue={address.postcode} required minLength={3} maxLength={12} />
-        <Field label="Deliver to" name="region" defaultValue={address.region} options={REGIONS} />
-        <Field label="Delivery slot" name="slot" defaultValue={address.slot ?? ''} hint="Not for international delivery."
-          options={[['', 'Any time'], ...(slots.data ?? []).filter((s) => s.left > 0).map((s): [string, string] => [s.start, `${slotText(s.start, s.end)} (${t('{n} left', { n: s.left })})`])]} />
-      </Form>}
-      {step === 1 && <Form key="payment" action="Continue to review" submit={async (v) => { setPayment({ ...v, cardNumber: v.cardNumber.replaceAll(' ', '') }); setStep(2); }}>
-        <p>{t('Payment is fake. Use 4242 4242 4242 4242 to pay, or 4000 0000 0000 0002 to be declined.')}</p>
-        <Field label="Card number" name="cardNumber" inputMode="numeric" defaultValue={payment.cardNumber} required pattern="(\d ?){16}" title="16 digits" />
-        <Field label="Expiry" name="expiry" placeholder="MM/YY" defaultValue={payment.expiry} required pattern="(0[1-9]|1[0-2])/\d{2}" title="MM/YY" />
-        <Field label="Security code" name="cvc" inputMode="numeric" defaultValue={payment.cvc} required pattern="\d{3}" title="3 digits" />
-      </Form>}
-      {step === 2 && <>
-        <p>{t('Deliver to {address}. Pay with the card ending {digits}.', { address: [address.name, address.line1, address.city, address.postcode].join(', '), digits: payment.cardNumber.slice(-4) })}</p>
-        {address.slot && <p data-testid="review-slot">{t('Delivery slot')}: {slotText(address.slot, new Date(Date.parse(address.slot) + 7200e3).toISOString())}</p>}
-        <ul>{cart.items.map((i) => <li key={i.productId}>{i.qty} × {i.name}, {money(i.priceCents * i.qty, cart.currency)}</li>)}</ul>
-        <Form action="Apply code" submit={async (v) => {
-          setData(await api<Cart>(priced(v.code)));
-          setDiscountCode(v.code);
-        }}><Field label="Discount codes" name="code" defaultValue={discountCode} hint="Separate several codes with commas." /></Form>
-        <Totals cart={cart} />
-        <Form action="Place order" allowRepeat={isOn('duplicate_order')} submit={async () => {
-          try {
-            const { slot, ...where } = address;
-            const order = await api<FullOrder>('/orders', 'POST', { address: where, payment, currency, discountCode: splitCodes(discountCode), ...(slot ? { deliverySlot: slot } : {}) }, { 'idempotency-key': key });
-            void refreshCart();
-            navigate(`/orders/${order.id}`, { state: { placed: true } });
-          } catch (e) {
-            // A refused order is final, so the next try is a new one. After a lost connection the key stays, so a retry can't buy twice.
-            if ((e as { status: number }).status >= 400 && (e as { status: number }).status < 500) setKey(crypto.randomUUID());
-            throw e;
-          }
-        }} />
-      </>}
+      <div className="split">
+        <div>
+          <h2 ref={heading} tabIndex={-1}>{t(STEPS[step])}</h2>
+          {step === 0 && <Form key="address" action="Continue to payment" submit={async (v) => { setAddress(v); setStep(1); }}>
+            <Field label="Full name" name="name" autoComplete="name" defaultValue={address.name} required maxLength={100} />
+            <Field label="Address" name="line1" autoComplete="address-line1" defaultValue={address.line1} required maxLength={200} />
+            <Field label="City" name="city" autoComplete="address-level2" defaultValue={address.city} required maxLength={100} />
+            <Field label="Postcode" name="postcode" autoComplete="postal-code" defaultValue={address.postcode} required minLength={3} maxLength={12} />
+            <Field label="Deliver to" name="region" defaultValue={address.region} options={REGIONS} />
+            <Field label="Delivery slot" name="slot" defaultValue={address.slot ?? ''} hint="Not for international delivery."
+              options={[['', 'Any time'], ...(slots.data ?? []).filter((s) => s.left > 0).map((s): [string, string] => [s.start, `${slotText(s.start, s.end)} (${t('{n} left', { n: s.left })})`])]} />
+          </Form>}
+          {step === 1 && <Form key="payment" action="Continue to review" submit={async (v) => { setPayment({ ...v, cardNumber: v.cardNumber.replaceAll(' ', '') }); setStep(2); }}>
+            <p>{t('Payment is fake. Use 4242 4242 4242 4242 to pay, or 4000 0000 0000 0002 to be declined.')}</p>
+            <Field label="Card number" name="cardNumber" inputMode="numeric" defaultValue={payment.cardNumber} required pattern="(\d ?){16}" title="16 digits" />
+            <Field label="Expiry" name="expiry" placeholder="MM/YY" defaultValue={payment.expiry} required pattern="(0[1-9]|1[0-2])/\d{2}" title="MM/YY" />
+            <Field label="Security code" name="cvc" inputMode="numeric" defaultValue={payment.cvc} required pattern="\d{3}" title="3 digits" />
+          </Form>}
+          {step === 2 && <>
+            <p>{t('Deliver to {address}. Pay with the card ending {digits}.', { address: [address.name, address.line1, address.city, address.postcode].join(', '), digits: payment.cardNumber.slice(-4) })}</p>
+            {address.slot && <p data-testid="review-slot">{t('Delivery slot')}: {slotText(address.slot, new Date(Date.parse(address.slot) + 7200e3).toISOString())}</p>}
+            <Form action="Apply code" submit={async (v) => {
+              setData(await api<Cart>(priced(v.code)));
+              setDiscountCode(v.code);
+            }}><Field label="Discount codes" name="code" defaultValue={discountCode} hint="Separate several codes with commas." /></Form>
+          </>}
+        </div>
+        <Summary>
+          <ul>{cart.items.map((i) => <li key={i.productId}>{i.qty} × {i.name}, {money(i.priceCents * i.qty, cart.currency)}</li>)}</ul>
+          {/* Delivery depends on the address, so the first step leaves it out. */}
+          <Totals cart={cart} delivery={step > 0} />
+          {step === 2 && <Form action="Place order" allowRepeat={isOn('duplicate_order')} submit={async () => {
+            try {
+              const { slot, ...where } = address;
+              const order = await api<FullOrder>('/orders', 'POST', { address: where, payment, currency, discountCode: splitCodes(discountCode), ...(slot ? { deliverySlot: slot } : {}) }, { 'idempotency-key': key });
+              void refreshCart();
+              navigate(`/orders/${order.id}`, { state: { placed: true } });
+            } catch (e) {
+              // A refused order is final, so the next try is a new one. After a lost connection the key stays, so a retry can't buy twice.
+              if ((e as { status: number }).status >= 400 && (e as { status: number }).status < 500) setKey(crypto.randomUUID());
+              throw e;
+            }
+          }} />}
+        </Summary>
+      </div>
       {step > 0 && <button className="back" onClick={() => setStep(step - 1)}>{t('Back to {step}', { step: t(STEPS[step - 1]) })}</button>}
     </>
   );
@@ -185,7 +201,7 @@ export function OrderTable({ orders, action }: { orders: Order[]; action?: (o: O
       <thead><tr>{['Order', 'Date', 'Status', 'Total'].map((h) => <th scope="col" key={h}>{t(h)}</th>)}{action && <th scope="col">Change status</th>}</tr></thead>
       <tbody>{orders.map((o) => (
         <tr key={o.id} data-testid="order-row">
-          <td><Link to={`/orders/${o.id}`}>{t('Order {id}', { id: o.id })}</Link></td><td>{day(o.createdAt)}</td><td>{t(o.status === 'payment_failed' ? 'payment failed' : o.status)}</td><td className="num">{money(o.totalCents, o.currency)}</td>
+          <td><Link to={`/orders/${o.id}`}>{t('Order {id}', { id: o.id })}</Link></td><td data-label={t('Date')}>{day(o.createdAt)}</td><td data-label={t('Status')}><Status status={o.status} /></td><td className="num" data-label={t('Total')}>{money(o.totalCents, o.currency)}</td>
           {action && <td>{action(o)}</td>}
         </tr>
       ))}</tbody>
@@ -221,7 +237,7 @@ export function OrderPage() {
     <>
       <Breadcrumbs trail={[['Orders', '/orders']]} here={t('Order {id}', { id: order.id })} />
       <h1>{t('Order {id}', { id: order.id })}</h1>
-      <p>{t('Placed {date}. Status:', { date: day(order.createdAt) })} <strong role="status" data-testid="order-status">{t(order.status === 'payment_failed' ? 'payment failed' : order.status)}</strong></p>
+      <p>{t('Placed {date}. Status:', { date: day(order.createdAt) })} <Status status={order.status} role="status" data-testid="order-status" /></p>
       <p className="muted" data-testid="live">{t(live ? 'This page updates when the status changes.' : 'Live updates are off. Reload to see changes.')}</p>
       <ul>{order.items.map((i, n) => <li key={n}>{i.qty} × {i.productId ? <Link to={`/products/${i.productId}`}>{i.name}</Link> : i.name}, {money(i.priceCents * i.qty, order.currency)}</li>)}</ul>
       <Totals cart={order} />
@@ -248,7 +264,7 @@ function Returns({ order, reload }: { order: FullOrder; reload: () => void }) {
     <section aria-labelledby="returns">
       <h2 id="returns">{t('Returns')}</h2>
       <ul>{order.returns.map((r) => (
-        <li key={r.id} data-testid="return">{day(r.createdAt)}: {t(r.status)}{r.refundCents !== null && `, ${money(r.refundCents, order.currency)}`}</li>
+        <li key={r.id} data-testid="return">{day(r.createdAt)}: <Status status={r.status} />{r.refundCents !== null && `, ${money(r.refundCents, order.currency)}`}</li>
       ))}</ul>
       {canAsk && <Form action="Ask to return" submit={async (v, form) => {
         const items = left.map((i) => ({ orderItemId: i.id, qty: Number(v[`item-${i.id}`]) })).filter((i) => i.qty > 0);

@@ -40,20 +40,23 @@ export function AdminProducts() {
   return (
     <>
       <h1>Products</h1>
-      <Form action="Search" submit={async (v) => { setQ(v.q); setPage(1); }}><Field label="Search products" name="q" type="search" /></Form>
+      <Form className="inline" action="Search" submit={async (v) => { setQ(v.q); setPage(1); }}><Field label="Search products" name="q" type="search" /></Form>
       <p><Link className="button" to="/admin/products/new">Add product</Link> <Link className="button" to="/admin/products/import">Import from CSV</Link></p>
-      {removing && <dialog open aria-labelledby="remove-title" className="inline-dialog">
+      {removing && <dialog ref={(d) => { if (d && !d.open) d.showModal(); }} aria-labelledby="remove-title" onClose={() => setRemoving(null)}>
         <h2 id="remove-title">Delete {removing.name}?</h2>
         <p>Its reviews are deleted too. Past orders keep the product name.</p>
-        <Form action="Delete product" submit={async () => { await api(`/admin/products/${removing.id}`, 'DELETE'); setRemoving(null); reload(); }} />
-        <button onClick={() => setRemoving(null)}>Keep it</button>
+        {/* The safe choice comes first, so it gets the focus. */}
+        <div className="row">
+          <form method="dialog"><button>Keep it</button></form>
+          <Form danger action="Delete product" submit={async () => { await api(`/admin/products/${removing.id}`, 'DELETE'); setRemoving(null); reload(); }} />
+        </div>
       </dialog>}
       {!data ? <Loading error={error} retry={reload} /> : <>
         <div className="scroll"><table>
           <thead><tr><th scope="col">SKU</th><th scope="col">Name</th><th scope="col">Price</th><th scope="col">Stock</th><th scope="col">Actions</th></tr></thead>
           <tbody>{data.items.map((p) => (
-            <tr key={p.id} data-testid="product-row"><td>{p.sku}</td><td>{p.name}</td><td className="num">{money(p.priceCents, p.currency)}</td><td className="num">{p.stock}</td>
-              <td className="row"><Link className="button" aria-label={`Edit ${p.name}`} to={`/admin/products/${p.id}`}>Edit</Link><button aria-label={`Delete ${p.name}`} onClick={() => setRemoving(p)}>Delete</button></td></tr>
+            <tr key={p.id} data-testid="product-row"><td data-label="SKU">{p.sku}</td><td data-label="Name">{p.name}</td><td className="num" data-label="Price">{money(p.priceCents, p.currency)}</td><td className="num" data-label="Stock">{p.stock}</td>
+              <td className="row"><Link className="button" aria-label={`Edit ${p.name}`} to={`/admin/products/${p.id}`}>Edit</Link><button className="danger" aria-label={`Delete ${p.name}`} onClick={() => setRemoving(p)}>Delete</button></td></tr>
           ))}</tbody>
         </table></div>
         <Pager {...data} go={setPage} />
@@ -118,7 +121,7 @@ export function AdminOrders() {
       {problem && <p role="alert" className="error">{problem}</p>}
       {!data ? <Loading error={error} retry={reload} /> : <>
         <OrderTable orders={data.items} action={(o) => <span className="row">{(NEXT[o.status] ?? []).filter(([, permission]) => can(permission)).map(([s]) => (
-          <button key={s} aria-label={`Mark order ${o.id} ${s}`} onClick={async () => {
+          <button key={s} className={s === 'cancelled' ? 'danger' : undefined} aria-label={`Mark order ${o.id} ${s}`} onClick={async () => {
             setProblem('');
             await api(`/admin/orders/${o.id}`, 'PATCH', { status: s }).catch((e) => setProblem(e.message));
             reload();

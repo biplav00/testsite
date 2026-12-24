@@ -20,7 +20,7 @@ export const AR: Record<string, string> = {
   Rating: 'التقييم', 'Your review': 'تقييمك', 'Post review': 'انشر التقييم', 'Log in to write a review.': 'سجّل الدخول لكتابة تقييم.',
 
   'Your cart is empty.': 'سلتك فارغة.', Product: 'المنتج', Price: 'السعر', Total: 'الإجمالي', Remove: 'إزالة', 'Remove {name}': 'إزالة {name}',
-  'Quantity of {name}': 'كمية {name}', 'Check out': 'إتمام الشراء', Subtotal: 'المجموع الفرعي', Discount: 'الخصم', Delivery: 'التوصيل', Free: 'مجانًا',
+  'Quantity of {name}': 'كمية {name}', 'Check out': 'إتمام الشراء', Menu: 'القائمة', 'Order summary': 'ملخص الطلب', Subtotal: 'المجموع الفرعي', Discount: 'الخصم', Delivery: 'التوصيل', Free: 'مجانًا',
   Checkout: 'الدفع', Address: 'العنوان', Payment: 'الدفع', Review: 'المراجعة', 'Full name': 'الاسم الكامل', City: 'المدينة', Postcode: 'الرمز البريدي', 'Deliver to': 'التوصيل إلى',
   Mainland: 'البر الرئيسي', Islands: 'الجزر', International: 'دولي', 'Continue to payment': 'تابع إلى الدفع', 'Continue to review': 'تابع إلى المراجعة',
   'Payment is fake. Use 4242 4242 4242 4242 to pay, or 4000 0000 0000 0002 to be declined.': 'الدفع وهمي. استخدم 4242 4242 4242 4242 للدفع، أو 4000 0000 0000 0002 ليُرفض.',

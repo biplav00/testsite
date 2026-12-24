@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Product } from '../api.ts';
 import { LOCALES, useApp, useText } from '../state.tsx';
@@ -26,7 +26,7 @@ export function Field({ label, hint, options, multiline, ...input }: FieldProps)
 }
 
 /** A form that shows its own error and blocks a second submit while the first is running. */
-export function Form({ submit, action, children, allowRepeat }: { submit: (values: Record<string, string>, form: HTMLFormElement) => Promise<unknown>; action: string; children?: ReactNode; allowRepeat?: boolean }) {
+export function Form({ submit, action, children, allowRepeat, className, danger }: { submit: (values: Record<string, string>, form: HTMLFormElement) => Promise<unknown>; action: string; children?: ReactNode; allowRepeat?: boolean; className?: string; danger?: boolean }) {
   const { t, errorText } = useText();
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,10 +45,10 @@ export function Form({ submit, action, children, allowRepeat }: { submit: (value
     }
   }
   return (
-    <form onSubmit={onSubmit} aria-busy={busy}>
+    <form className={className} onSubmit={onSubmit} aria-busy={busy}>
       {children}
       {error && <p role="alert" className="error">{errorText(error)}</p>}
-      <button className="primary" disabled={busy && !allowRepeat}>{t(action)}</button>
+      <button className={danger ? 'primary danger' : 'primary'} disabled={busy && !allowRepeat}>{t(action)}</button>
     </form>
   );
 }
@@ -106,7 +106,13 @@ export function ProductGrid({ products }: { products: Product[] }) {
 
 export function Rating({ value, count }: { value: number; count?: number }) {
   const { t, lang } = useText();
-  return <span className="rating">{count === 0 ? t('No reviews yet') : t('{value} out of 5', { value: value.toLocaleString(LOCALES[lang]) })}{count ? ` (${count.toLocaleString(LOCALES[lang])})` : ''}</span>;
+  return <span className={count === 0 ? 'rating' : 'rating stars'} style={{ '--rating': value } as CSSProperties}>{count === 0 ? t('No reviews yet') : t('{value} out of 5', { value: value.toLocaleString(LOCALES[lang]) })}{count ? ` (${count.toLocaleString(LOCALES[lang])})` : ''}</span>;
+}
+
+/** An order or return status as a coloured label. */
+export function Status({ status, ...rest }: { status: string } & HTMLAttributes<HTMLElement>) {
+  const { t } = useText();
+  return <strong className="badge" data-status={status} {...rest}>{t(status === 'payment_failed' ? 'payment failed' : status)}</strong>;
 }
 
 export function NeedLogin({ admin, children }: { admin?: boolean; children: ReactNode }) {
