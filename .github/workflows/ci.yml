@@ -1,6 +1,6 @@
 name: CI
 
-# release-please pull requests only bump the version, and their code was already checked, so both jobs skip them.
+# release-please pull requests only bump the version, so they skip the code checks and run every UI test instead.
 on:
   pull_request:
     branches: [main]
@@ -46,3 +46,34 @@ jobs:
           curl -fsS http://localhost:8080/ | grep -q 'id="root"'
       - if: failure()
         run: docker compose logs
+
+  pick-ui-tests:
+    name: Pick UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suite: ${{ steps.pick.outputs.suite }}
+      areas: ${{ steps.pick.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ $HEAD_REF == release-please--* ]]; then
+            echo suite=full | tee -a "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --no-renames origin/main...HEAD > "$RUNNER_TEMP/changed"
+            .github/scripts/pick-ui-tests.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  ui-tests:
+    name: UI tests
+    needs: pick-ui-tests
+    uses: biplav00/fernhill-ui-tests/.github/workflows/ui-tests.yml@main
+    with:
+      suite: ${{ needs.pick-ui-tests.outputs.suite }}
+      areas: ${{ needs.pick-ui-tests.outputs.areas }}
+      shop-ref: ${{ github.sha }}
