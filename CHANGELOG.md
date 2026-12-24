@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/biplav00/testsite/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* add test tooling, delivery slots, invoices and new defects ([#6](https://github.com/biplav00/testsite/issues/6)) ([1b56ed7](https://github.com/biplav00/testsite/commit/1b56ed70aac557597466d156668bef7a93f7e0d4))
+
 ## 1.0.0 (2026-12-22)
 
 
